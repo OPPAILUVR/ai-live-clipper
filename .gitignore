@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+
+# Environment & Secrets
+.env
+.env.local
+
+# Browser / YouTube Cookies & Session Profile (NEVER commit credentials!)
+browser_data/
+
+# Generated Media, Buffers & Logs
+clips/
+uploads/
+logs/
+*.log
+*.mp4
+*.wav
+*.jpg
+!research/**/*.jpg
+!.gitignore
+
+# OS
+.DS_Store

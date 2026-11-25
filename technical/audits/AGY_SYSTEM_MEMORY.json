@@ -1,0 +1,160 @@
+{
+  "system_version": "2.5.0",
+  "project_name": "Live Clipper Automated Viral Engine",
+  "last_updated": "2026-11-24T17:55:00+05:30",
+  "immutable_directives": {
+    "model_usage": {
+      "policy": "HYBRID_ANTIGRAVITY_AND_LOCAL_WHISPER",
+      "ai_brain": "Antigravity Gemini Flash",
+      "ai_tasks": [
+        "Multi-modal video + speech moment detection",
+        "Topic and story transition detection",
+        "Bespoke curiosity-gap hook title generation",
+        "Calibrated virality scoring"
+      ],
+      "local_transcription": "OpenAI Whisper (base model in-memory cached)"
+    },
+    "visual_standards": {
+      "dual_clip_formats_embedded": {
+        "policy": "USER_CONFIGURABLE_PER_STREAMER",
+        "default_format": "40_60",
+        "supported_formats": {
+          "40_60": {
+            "name": "40/60 Split",
+            "top_tile": "Facecam (1080x760, Lanczos + unsharp 0.6)",
+            "bottom_tile": "Gameplay / Content (1080x1160, Lanczos)",
+            "gap": "ZERO_GAP_SEAMLESS",
+            "caption_y": 0.85
+          },
+          "crop": {
+            "name": "Top-Down Blur (Ambient Canvas)",
+            "background": "Scaled to 1080x1920 with boxblur 25:5",
+            "foreground": "Centered stream (6% horizontal crop, 1% vertical crop)",
+            "caption_y": 0.8
+          }
+        }
+      },
+      "caption_style": {
+        "font_family": "Impact",
+        "font_size": 22,
+        "primary_color": "#FFFFFF",
+        "highlight_active_word_color": "#FFFF00",
+        "ass_active_hex": "&H0000FFFF&",
+        "entrance_animation": "spring_bounce_pop",
+        "vertical_position_ratio": 0.85,
+        "safe_zone": "above_youtube_shorts_overlays"
+      },
+      "duration_standards": {
+        "min_duration_seconds": 30.0,
+        "max_duration_seconds": 175.0,
+        "target_sweet_spot_seconds": 60.0,
+        "narrative_rule": "Snaps to natural sentence boundaries without premature cuts. Dynamically captures complete topic and story transitions up to 175s (3-minute YouTube Shorts limit) for storytelling/rants."
+      }
+    },
+    "thumbnail_generation": {
+      "mandatory": true,
+      "primary_format": "9:16_VERTICAL_1080x1920",
+      "companion_format": "16:9_LANDSCAPE_1280x720",
+      "face_aware_placement": "Never obscures streamer face; sits in center divider zone (Y:740-920) or upper safe zone",
+      "visual_hook_elements": {
+        "attention_callout": "Curved neon red/yellow arrow pointing directly to peak emotional reaction",
+        "cinematic_gradient": "Soft vertical alpha gradient backing behind text for 100% contrast against bright video backgrounds",
+        "typography": "Multi-Color 3D Impact Bold (Polar White + Electric Yellow with 14px black outline & drop shadow)",
+        "reaction_pill_badge": "YouTube Red (#E50914) rounded badge with crisp white outline & emoji callout"
+      },
+      "climax_frame_scoring": "YuNet DNN face tracking + facial emotion intensity variance (wide open mouth / screaming / surprise) + contrast",
+      "psychological_curiosity_hooks": "Terror, Rage, Instant Regret, Caught in 4K, Controversy, or Incomplete Story curiosity gaps"
+    },
+    "youtube_distribution": {
+      "publishing_cadence": {
+        "policy": "2_2_2_PEAK_VIRALITY_SLOTS",
+        "target_audience": "US & Canada (EST timezone)",
+        "daily_target_videos": 6,
+        "slots": {
+          "slot_1_early_morning": {
+            "window": "05:30 - 07:00 EST",
+            "videos_to_upload": 2,
+            "spacing_minutes": 35
+          },
+          "slot_2_midday_lunch": {
+            "window": "13:00 - 14:30 EST",
+            "videos_to_upload": 2,
+            "spacing_minutes": 35
+          },
+          "slot_3_prime_night": {
+            "window": "22:00 - 23:30 EST",
+            "videos_to_upload": 2,
+            "spacing_minutes": 35
+          }
+        },
+        "selection_rule": "Highest calibrated virality score first, interleaving streamers to prevent audience fatigue."
+      },
+      "visibility": "PUBLIC",
+      "draft_policy": "NO_ABANDONED_DRAFTS",
+      "anti_duplication": {
+        "enabled": true,
+        "title_similarity_threshold": 0.7,
+        "action": "skip_duplicates_and_generate_unique_titles"
+      },
+      "description_and_tags": {
+        "zero_hashtags_in_description": true,
+        "no_ai_hype_analysis": true,
+        "zero_tag_stuffing": true,
+        "max_tags": 0,
+        "tag_dump_prohibited": true
+      }
+    },
+    "storage_and_retention": {
+      "quota_ceiling_gb": 10.0,
+      "clip_retention_hours": 48,
+      "buffer_rolling_window_chunks": 20,
+      "eviction_strategy": "Purge clips and database events older than 48 hours; purge rolling buffer chunks beyond window."
+    },
+    "architecture_pipeline": {
+      "github_install_worker_count": 3,
+      "worker_1_live_clipper": {
+        "module": "src.workers.live_stream_worker",
+        "responsibility": "24/7 concurrent stream monitoring, 20-min rolling buffer capture, Whisper STT, Gemini virality scoring + sensory/motion analysis, 40/60 & Crop 9:16 rendering, dynamic ASS subtitles, YuNet thumbnails."
+      },
+      "worker_2_youtube_uploader": {
+        "module": "src.workers.youtube_upload_worker",
+        "responsibility": "Dedicated YouTube uploader enforcing 2-2-2 EST prime-time slots (35-min gap), Pre-Flight Validator, Zero-Drafts Audit Watchdog (3h), 10GB/48h pruning, and 24h+ Performance Tracker."
+      },
+      "worker_3_web_dashboard": {
+        "module": "uvicorn src.web_app:app --port 8090",
+        "responsibility": "Local PostgreSQL login/signup & session auth, flexible Live Clipper dashboard, Clip Library with sort/score/streamer filters, and Settings."
+      }
+    },
+    "anti_spam_pacing": {
+      "streamer_clip_cooldown_seconds": 600,
+      "max_clips_per_evaluation_cycle": 1,
+      "post_calibration_threshold_enforced": true
+    },
+    "credential_protection": {
+      "protected_paths": [
+        "backend/browser_data/youtube_cookies.json",
+        "backend/browser_data/youtube_profile"
+      ],
+      "policy": "NEVER_DELETE_OR_OVERWRITE_WITHOUT_USER_CONSENT"
+    }
+  },
+  "performance_feedback_loop": {
+    "last_audit_at": "2026-11-25T04:45:00.525290+00:00",
+    "total_audited_clips": 23,
+    "breakout_winners": [],
+    "view_jail_30k_pool": [],
+    "dead_zone_under_5k": [],
+    "calibrated_feature_weights": {
+      "motion_vector_weight": 0.45,
+      "acoustic_flux_weight": 0.35,
+      "facial_reaction_weight": 0.2
+    }
+  },
+  "last_system_audit": "2026-11-25T04:44:54.591232+00:00",
+  "last_audit_status": "PASS",
+  "audit_summary": {
+    "workers": true,
+    "storage_gb": 3.14,
+    "drafts_in_studio": 0
+  }
+}

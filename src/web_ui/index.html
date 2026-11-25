@@ -1,0 +1,959 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Clipper</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --bg-elev: #121722;
+      --bg-card: #161c2a;
+      --bg-hover: #1d2536;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #eef2f7;
+      --muted: #93a0b4;
+      --accent: #6366f1;
+      --accent-soft: rgba(99, 102, 241, 0.16);
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.15);
+      --red: #ef4444;
+      --red-soft: rgba(239, 68, 68, 0.15);
+      --amber: #f59e0b;
+      --radius: clamp(10px, 1.5vw, 14px);
+      --pad: clamp(12px, 2.2vw, 24px);
+      --fs-h1: clamp(1.05rem, 1.8vw + 0.6rem, 1.55rem);
+      --fs-h2: clamp(0.95rem, 1.2vw + 0.55rem, 1.2rem);
+      --fs-body: clamp(0.8rem, 0.5vw + 0.65rem, 0.94rem);
+      --fs-sm: clamp(0.7rem, 0.35vw + 0.58rem, 0.82rem);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, #161d31 0%, var(--bg) 55%);
+      color: var(--text);
+      min-height: 100vh;
+      font-size: var(--fs-body);
+      line-height: 1.45;
+    }
+
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    /* ── Auth Screen ── */
+    .auth-wrap {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: var(--pad);
+    }
+
+    .auth-card {
+      width: min(100%, 400px);
+      background: var(--bg-elev);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: clamp(20px, 4vw, 32px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+
+    .brand-dot {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #6366f1, #10b981);
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 0.9rem;
+      flex-shrink: 0;
+    }
+
+    .auth-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: var(--bg);
+      padding: 4px;
+      border-radius: 10px;
+      margin-bottom: 18px;
+    }
+
+    .auth-tab {
+      border: none;
+      background: transparent;
+      padding: 8px;
+      border-radius: 8px;
+      cursor: pointer;
+      color: var(--muted);
+      font-weight: 500;
+      font-size: var(--fs-sm);
+      transition: 0.15s ease;
+    }
+
+    .auth-tab.active {
+      background: var(--bg-card);
+      color: var(--text);
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin-bottom: 14px;
+    }
+
+    .field label {
+      font-size: var(--fs-sm);
+      color: var(--muted);
+    }
+
+    .input {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: var(--fs-body);
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .input:focus { border-color: var(--accent); }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      font-weight: 500;
+      font-size: var(--fs-sm);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      transition: 0.15s ease;
+      white-space: nowrap;
+    }
+
+    .btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+    .btn-primary { background: var(--accent); border-color: transparent; color: #fff; }
+    .btn-primary:hover { filter: brightness(1.1); background: var(--accent); }
+    .btn-danger { background: var(--red-soft); border-color: rgba(239, 68, 68, 0.3); color: #fca5a5; }
+    .btn-danger:hover { background: rgba(239, 68, 68, 0.25); }
+    .btn-sm { padding: 6px 10px; font-size: var(--fs-sm); border-radius: 8px; }
+
+    .err-box {
+      background: var(--red-soft);
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      color: #fca5a5;
+      padding: 9px 12px;
+      border-radius: 9px;
+      font-size: var(--fs-sm);
+      margin-bottom: 14px;
+      display: none;
+    }
+
+    /* ── App Shell (Flexible & Intelligent Sizing) ── */
+    .shell {
+      display: flex;
+      min-height: 100vh;
+      width: 100%;
+    }
+
+    .sidebar {
+      width: 230px;
+      flex-shrink: 0;
+      background: var(--bg-elev);
+      border-right: 1px solid var(--border);
+      padding: 16px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      transition: width 0.2s ease, padding 0.2s ease;
+    }
+
+    .sidebar.collapsed {
+      width: 68px;
+      padding: 16px 8px;
+    }
+
+    .sidebar.collapsed .nav-label,
+    .sidebar.collapsed .brand-text,
+    .sidebar.collapsed .user-pill-text {
+      display: none;
+    }
+
+    .sidebar-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 4px 6px 14px;
+    }
+
+    .nav-btn {
+      width: 100%;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 10px 12px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      font-size: var(--fs-body);
+      text-align: left;
+      transition: 0.15s ease;
+    }
+
+    .sidebar.collapsed .nav-btn { justify-content: center; padding: 10px; }
+
+    .nav-btn:hover { background: var(--bg-card); color: var(--text); }
+    .nav-btn.active { background: var(--accent-soft); color: #c7d2fe; font-weight: 500; }
+
+    .sidebar-foot {
+      margin-top: auto;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-inline: 6px;
+    }
+
+    .avatar {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--accent-soft);
+      color: #c7d2fe;
+      display: grid;
+      place-items: center;
+      font-weight: 600;
+      font-size: 0.78rem;
+      flex-shrink: 0;
+    }
+
+    .main {
+      flex: 1;
+      min-width: 0;
+      container-type: inline-size;
+      container-name: workspace;
+      padding: var(--pad);
+      display: flex;
+      flex-direction: column;
+      gap: clamp(12px, 2vw, 20px);
+    }
+
+    /* Adaptive topbar for narrow windows */
+    @media (max-width: 720px) {
+      .shell { flex-direction: column; }
+      .sidebar {
+        width: 100% !important;
+        flex-direction: row;
+        align-items: center;
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 10px 12px !important;
+        overflow-x: auto;
+      }
+      .sidebar-top { padding: 0; margin-right: auto; }
+      .collapse-btn { display: none; }
+      .nav-list { display: flex; gap: 4px; }
+      .nav-btn { width: auto; padding: 8px 10px; font-size: var(--fs-sm); }
+      .sidebar-foot { margin-top: 0; padding-top: 0; border-top: none; }
+      .user-pill-text { display: none; }
+    }
+
+    @media (max-width: 460px) {
+      .nav-label { display: none; }
+      .brand-text { display: none; }
+    }
+
+    .header-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .header-bar h1 { font-size: var(--fs-h1); font-weight: 600; }
+    .subtext { font-size: var(--fs-sm); color: var(--muted); }
+
+    .panel {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: clamp(12px, 2vw, 20px);
+      container-type: inline-size;
+    }
+
+    .add-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+      gap: 10px;
+      align-items: end;
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+      gap: clamp(10px, 1.6vw, 16px);
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: clamp(12px, 1.8vw, 16px);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      container-type: inline-size;
+      transition: border-color 0.15s ease, transform 0.15s ease;
+    }
+
+    .card:hover { border-color: var(--border-strong); }
+
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: var(--fs-h2);
+      font-weight: 600;
+      word-break: break-word;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      white-space: nowrap;
+    }
+
+    .badge-live { background: var(--green-soft); color: #6ee7b7; }
+    .badge-off { background: rgba(148, 163, 184, 0.12); color: var(--muted); }
+    .badge-score { background: var(--accent-soft); color: #c7d2fe; }
+
+    .card-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: auto;
+      padding-top: 6px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Container query: when card shrinks below 230px, tighten controls */
+    @container (max-width: 230px) {
+      .card-actions { flex-direction: column; }
+      .card-actions .btn, .card-actions select { width: 100%; }
+    }
+
+    /* Library Thumbnails */
+    .thumb-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #0a0d13;
+      border-radius: 9px;
+      overflow: hidden;
+      display: grid;
+      place-items: center;
+      cursor: pointer;
+    }
+
+    .thumb-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .play-pill {
+      position: absolute;
+      inset: auto auto 8px 8px;
+      background: rgba(0, 0, 0, 0.72);
+      padding: 4px 9px;
+      border-radius: 999px;
+      font-size: var(--fs-sm);
+      backdrop-filter: blur(4px);
+    }
+
+    /* Modal Player */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.75);
+      display: none;
+      place-items: center;
+      padding: var(--pad);
+      z-index: 50;
+    }
+
+    .modal-backdrop.open { display: grid; }
+
+    .modal-box {
+      width: min(100%, 720px);
+      background: var(--bg-elev);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .modal-box video {
+      width: 100%;
+      max-height: 70vh;
+      border-radius: 10px;
+      background: #000;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <!-- AUTH VIEW -->
+  <div id="auth-screen" class="auth-wrap hidden">
+    <div class="auth-card">
+      <div class="brand">
+        <div class="brand-dot">LC</div>
+        <div>
+          <div style="font-weight: 600;">Live Clipper</div>
+          <div class="subtext">Local account &amp; streamer workspace</div>
+        </div>
+      </div>
+
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tab-login" onclick="switchAuthTab('login')">Log In</button>
+        <button class="auth-tab" id="tab-register" onclick="switchAuthTab('register')">Create Account</button>
+      </div>
+
+      <div id="auth-error" class="err-box"></div>
+
+      <form id="auth-form" onsubmit="submitAuth(event)">
+        <div class="field hidden" id="name-field">
+          <label>Name</label>
+          <input class="input" type="text" id="auth-name" placeholder="Your name" />
+        </div>
+        <div class="field">
+          <label>Email</label>
+          <input class="input" type="email" id="auth-email" placeholder="you@example.com" required />
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <input class="input" type="password" id="auth-password" placeholder="At least 6 characters" required />
+        </div>
+        <button class="btn btn-primary" type="submit" style="width: 100%; padding: 11px;" id="auth-submit-btn">
+          Log In
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- APP SHELL -->
+  <div id="app-shell" class="shell hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <div class="brand" style="margin-bottom: 0;">
+          <div class="brand-dot">LC</div>
+          <span class="brand-text" style="font-weight: 600;">Live Clipper</span>
+        </div>
+        <button class="btn btn-sm collapse-btn" onclick="toggleSidebar()" title="Collapse / Extend">⇄</button>
+      </div>
+
+      <div class="nav-list">
+        <button class="nav-btn active" data-view="live" onclick="switchView('live')">
+          <span>📡</span><span class="nav-label">Live Clipper</span>
+        </button>
+        <button class="nav-btn" data-view="library" onclick="switchView('library')">
+          <span>🎬</span><span class="nav-label">Clip Library</span>
+        </button>
+        <button class="nav-btn" data-view="settings" onclick="switchView('settings')">
+          <span>⚙️</span><span class="nav-label">Settings</span>
+        </button>
+      </div>
+
+      <div class="sidebar-foot">
+        <div class="avatar" id="user-avatar">U</div>
+        <div class="user-pill-text" style="min-width: 0;">
+          <div id="user-name" style="font-size: var(--fs-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></div>
+          <div id="user-email" class="subtext" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <!-- LIVE CLIPPER VIEW -->
+      <section id="view-live">
+        <div class="header-bar" style="margin-bottom: 14px;">
+          <div>
+            <h1>Live Clipper</h1>
+            <div class="subtext">Monitored streamers are saved to your account.</div>
+          </div>
+          <div class="toolbar">
+            <button class="btn btn-sm" onclick="toggleAddPanel()">+ Add Streamer</button>
+            <button class="btn btn-sm" onclick="loadStreamers()">Refresh</button>
+          </div>
+        </div>
+
+        <div class="panel hidden" id="add-panel" style="margin-bottom: 16px;">
+          <form class="add-grid" onsubmit="addStreamer(event)">
+            <div class="field" style="margin-bottom: 0;">
+              <label>Streamer Name</label>
+              <input class="input" id="s-name" placeholder="e.g. IShowSpeed" required />
+            </div>
+            <div class="field" style="margin-bottom: 0;">
+              <label>Platform</label>
+              <select class="input" id="s-platform">
+                <option value="youtube">YouTube</option>
+                <option value="twitch">Twitch</option>
+                <option value="kick">Kick</option>
+              </select>
+            </div>
+            <div class="field" style="margin-bottom: 0;">
+              <label>Handle / URL</label>
+              <input class="input" id="s-identifier" placeholder="@IShowSpeed" required />
+            </div>
+            <div class="field" style="margin-bottom: 0;">
+              <label>Layout</label>
+              <select class="input" id="s-format">
+                <option value="40_60">40/60 Split</option>
+                <option value="crop">Top-Down Blur</option>
+              </select>
+            </div>
+            <div class="field" style="margin-bottom: 0;">
+              <label>Min Virality</label>
+              <select class="input" id="s-score">
+                <option value="70">70+ (More clips)</option>
+                <option value="75" selected>75+ (Balanced)</option>
+                <option value="85">85+ (Only best)</option>
+              </select>
+            </div>
+            <div class="field" style="margin-bottom: 0;">
+              <label>Buffer Window</label>
+              <select class="input" id="s-buffer">
+                <option value="5">5 Minutes</option>
+                <option value="10">10 Minutes</option>
+                <option value="15">15 Minutes</option>
+                <option value="20" selected>20 Minutes</option>
+              </select>
+            </div>
+            <button class="btn btn-primary" type="submit">Save Streamer</button>
+          </form>
+        </div>
+
+        <div id="streamers-grid" class="cards-grid"></div>
+      </section>
+
+      <!-- CLIP LIBRARY VIEW -->
+      <section id="view-library" class="hidden">
+        <div class="header-bar" style="margin-bottom: 14px;">
+          <div>
+            <h1>Clip Library <span class="badge badge-score" id="lib-count" style="vertical-align: middle; margin-left: 6px;">0</span></h1>
+            <div class="subtext">Standout moments cut and subtitled in real time from live streams.</div>
+          </div>
+          <div class="toolbar">
+            <select class="input" id="lib-scope" style="width: auto; padding: 7px 10px;" onchange="loadLibrary()">
+              <option value="mine">My Clips</option>
+              <option value="all">All Local Clips</option>
+            </select>
+            <select class="input" id="lib-streamer" style="width: auto; padding: 7px 10px;" onchange="renderLibrary()">
+              <option value="all">All Streamers</option>
+            </select>
+            <select class="input" id="lib-sort" style="width: auto; padding: 7px 10px;" onchange="renderLibrary()">
+              <option value="score-desc">🔥 Higher Score (100 → 0)</option>
+              <option value="score-asc">📉 Lower Score (0 → 100)</option>
+              <option value="newest">🕒 Newest First</option>
+              <option value="oldest">⏳ Oldest First</option>
+            </select>
+            <select class="input" id="lib-min-score" style="width: auto; padding: 7px 10px;" onchange="renderLibrary()">
+              <option value="all">All Scores</option>
+              <option value="95">⚡ 95+ (Instant Viral)</option>
+              <option value="90">🎯 90+ (Ultra High)</option>
+              <option value="80">✨ 80+ (High Score)</option>
+              <option value="70">📊 70+ (Standard)</option>
+            </select>
+            <input class="input" id="lib-search" placeholder="Search clips..." style="width: min(170px, 100%); padding: 7px 10px;" oninput="renderLibrary()" />
+            <button class="btn btn-sm hidden" id="lib-reset-btn" onclick="resetLibraryFilters()">Reset</button>
+            <button class="btn btn-sm" onclick="loadLibrary()">Refresh</button>
+          </div>
+        </div>
+
+        <div id="library-grid" class="cards-grid"></div>
+      </section>
+
+      <!-- SETTINGS VIEW -->
+      <section id="view-settings" class="hidden">
+        <div class="header-bar" style="margin-bottom: 14px;">
+          <div>
+            <h1>Settings</h1>
+            <div class="subtext">Account, local data persistence, and session controls.</div>
+          </div>
+        </div>
+
+        <div class="cards-grid">
+          <div class="card">
+            <div class="card-title">Account</div>
+            <div class="subtext" id="settings-account-info"></div>
+            <div class="card-actions">
+              <button class="btn btn-danger" onclick="logout()">Log Out</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">Local Streamers</div>
+            <div class="subtext">
+              Import any existing local streamers from this machine that aren't linked to a Live Clipper account yet.
+            </div>
+            <div class="card-actions">
+              <button class="btn" onclick="claimExisting()">Import Existing Streamers</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- VIDEO MODAL -->
+  <div id="video-modal" class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-box">
+      <div class="card-head">
+        <div class="card-title" id="modal-title">Clip Preview</div>
+        <button class="btn btn-sm" onclick="closeModal()">Close</button>
+      </div>
+      <video id="modal-video" controls playsinline></video>
+      <div class="subtext" id="modal-meta"></div>
+    </div>
+  </div>
+
+  <script>
+    let authMode = "login";
+    let currentUser = null;
+    let libraryCache = [];
+
+    function esc(str) {
+      return String(str ?? "").replace(/[&<>"']/g, s => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[s]));
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { "Content-Type": "application/json", ...(opts.headers || {}) },
+        ...opts,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || `Request failed (${res.status})`);
+      return data;
+    }
+
+    function switchAuthTab(mode) {
+      authMode = mode;
+      document.getElementById("tab-login").classList.toggle("active", mode === "login");
+      document.getElementById("tab-register").classList.toggle("active", mode === "register");
+      document.getElementById("name-field").classList.toggle("hidden", mode === "login");
+      document.getElementById("auth-submit-btn").textContent = mode === "login" ? "Log In" : "Create Account";
+      document.getElementById("auth-error").style.display = "none";
+    }
+
+    async function submitAuth(e) {
+      e.preventDefault();
+      const errBox = document.getElementById("auth-error");
+      errBox.style.display = "none";
+      const email = document.getElementById("auth-email").value.trim();
+      const password = document.getElementById("auth-password").value;
+      const name = document.getElementById("auth-name").value.trim();
+      try {
+        const endpoint = authMode === "login" ? "/api/auth/login" : "/api/auth/register";
+        const data = await api(endpoint, {
+          method: "POST",
+          body: JSON.stringify(authMode === "login" ? { email, password } : { email, password, name }),
+        });
+        enterApp(data.user);
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.style.display = "block";
+      }
+    }
+
+    async function logout() {
+      await api("/api/auth/logout", { method: "POST" });
+      currentUser = null;
+      document.getElementById("app-shell").classList.add("hidden");
+      document.getElementById("auth-screen").classList.remove("hidden");
+    }
+
+    function enterApp(user) {
+      currentUser = user;
+      document.getElementById("auth-screen").classList.add("hidden");
+      document.getElementById("app-shell").classList.remove("hidden");
+      document.getElementById("user-name").textContent = user.name;
+      document.getElementById("user-email").textContent = user.email;
+      document.getElementById("user-avatar").textContent = (user.name || user.email || "U")[0].toUpperCase();
+      document.getElementById("settings-account-info").textContent = `Signed in as ${user.name} (${user.email})`;
+      switchView("live");
+    }
+
+    function toggleSidebar() {
+      document.getElementById("sidebar").classList.toggle("collapsed");
+    }
+
+    function toggleAddPanel() {
+      document.getElementById("add-panel").classList.toggle("hidden");
+    }
+
+    function switchView(view) {
+      ["live", "library", "settings"].forEach(v => {
+        document.getElementById(`view-${v}`).classList.toggle("hidden", v !== view);
+        document.querySelector(`.nav-btn[data-view="${v}"]`).classList.toggle("active", v === view);
+      });
+      if (view === "live") loadStreamers();
+      if (view === "library") loadLibrary();
+    }
+
+    function openStreamerClips(name) {
+      switchView("library");
+      setTimeout(() => {
+        const sel = document.getElementById("lib-streamer");
+        const key = String(name || "").toLowerCase();
+        if ([...sel.options].some(o => o.value === key)) {
+          sel.value = key;
+          renderLibrary();
+        }
+      }, 250);
+    }
+
+    async function loadStreamers() {
+      const grid = document.getElementById("streamers-grid");
+      grid.innerHTML = `<div class="subtext">Loading streamers...</div>`;
+      const { streamers } = await api("/api/streamers");
+      if (!streamers.length) {
+        grid.innerHTML = `
+          <div class="panel" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
+            <div class="subtext">No streamers in this account yet. Click <b>+ Add Streamer</b> or import existing local streamers.</div>
+            <button class="btn btn-primary btn-sm" onclick="claimExisting()">Import Existing Streamers</button>
+          </div>`;
+        return;
+      }
+      grid.innerHTML = streamers.map(s => `
+        <div class="card" style="cursor:pointer;" onclick="openStreamerClips('${esc(s.name)}')">
+          <div class="card-head">
+            <div>
+              <div class="card-title">${esc(s.name)}</div>
+              <div class="subtext">${esc(s.platform)} • ${esc(s.channel_handle || "")}</div>
+            </div>
+            <span class="badge ${s.is_live ? "badge-live" : "badge-off"}">
+              ${s.is_live ? "● LIVE" : "Offline"}
+            </span>
+          </div>
+          ${s.is_live && s.current_stream_title ? `<div class="subtext" style="background:var(--bg);padding:6px 8px;border-radius:8px;border:1px solid var(--border);"><b style="color:var(--green);">Streaming:</b> ${esc(s.current_stream_title)}</div>` : ""}
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--bg);padding:6px 8px;border-radius:8px;border:1px solid var(--border);">
+            <span class="subtext">Format:</span>
+            <div style="display:flex;gap:4px;">
+              <button type="button" class="btn btn-sm ${s.clip_format === "40_60" ? "btn-primary" : ""}" onclick="event.stopPropagation(); changeFormat('${esc(s.id)}', '40_60')">40/60 Split</button>
+              <button type="button" class="btn btn-sm ${s.clip_format === "crop" ? "btn-primary" : ""}" onclick="event.stopPropagation(); changeFormat('${esc(s.id)}', 'crop')">Top-Down Blur</button>
+            </div>
+          </div>
+          <div class="subtext">
+            Clips: <b>${s.clip_count || 0}</b> • Buffer: <b>${s.buffer_minutes || 20}m</b> • Min Score: <b>${s.min_virality_score}</b>
+          </div>
+          <div class="card-actions">
+            <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); toggleStreamer('${esc(s.id)}', ${!s.is_active})">
+              ${s.is_active ? "● Active" : "⏸ Paused"}
+            </button>
+            <button type="button" class="btn btn-sm btn-danger" style="margin-left: auto;" onclick="event.stopPropagation(); deleteStreamer('${esc(s.id)}', '${esc(s.name)}')">Delete</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function addStreamer(e) {
+      e.preventDefault();
+      await api("/api/streamers", {
+        method: "POST",
+        body: JSON.stringify({
+          name: document.getElementById("s-name").value,
+          platform: document.getElementById("s-platform").value,
+          identifier: document.getElementById("s-identifier").value,
+          clip_format: document.getElementById("s-format").value,
+          min_virality_score: Number(document.getElementById("s-score").value || 75),
+          buffer_minutes: Number(document.getElementById("s-buffer").value || 20),
+        }),
+      });
+      e.target.reset();
+      document.getElementById("add-panel").classList.add("hidden");
+      loadStreamers();
+    }
+
+    async function toggleStreamer(id, isActive) {
+      await api(`/api/streamers/${id}/toggle`, { method: "PATCH", body: JSON.stringify({ is_active: isActive }) });
+      loadStreamers();
+    }
+
+    async function changeFormat(id, clipFormat) {
+      await api(`/api/streamers/${id}/format`, { method: "PATCH", body: JSON.stringify({ clip_format: clipFormat }) });
+      loadStreamers();
+    }
+
+    async function deleteStreamer(id, name) {
+      if (!confirm(`Delete ${name} and its local clips?`)) return;
+      await api(`/api/streamers/${id}`, { method: "DELETE" });
+      loadStreamers();
+    }
+
+    async function claimExisting() {
+      const res = await api("/api/streamers/claim-existing", { method: "POST" });
+      alert(`Imported ${res.claimed_streamers} streamer(s) and ${res.claimed_tasks} session(s) into your account.`);
+      switchView("live");
+    }
+
+    async function loadLibrary() {
+      const scope = document.getElementById("lib-scope").value;
+      const grid = document.getElementById("library-grid");
+      grid.innerHTML = `<div class="subtext">Loading Clip Library...</div>`;
+      const { clips } = await api(`/api/library?scope=${scope}&limit=250`);
+      libraryCache = clips;
+
+      // Populate Streamer filter with counts
+      const sel = document.getElementById("lib-streamer");
+      const prev = sel.value;
+      const counts = {};
+      clips.forEach(c => {
+        const key = (c.streamer || "unknown").toLowerCase();
+        counts[key] = (counts[key] || 0) + 1;
+      });
+      sel.innerHTML = `<option value="all">All Streamers (${clips.length})</option>` +
+        Object.keys(counts).sort().map(k => `<option value="${esc(k)}">${esc(k)} (${counts[k]})</option>`).join("");
+      if ([...sel.options].some(o => o.value === prev)) sel.value = prev;
+
+      renderLibrary();
+    }
+
+    function resetLibraryFilters() {
+      document.getElementById("lib-streamer").value = "all";
+      document.getElementById("lib-sort").value = "score-desc";
+      document.getElementById("lib-min-score").value = "all";
+      document.getElementById("lib-search").value = "";
+      renderLibrary();
+    }
+
+    function renderLibrary() {
+      const streamerFilter = document.getElementById("lib-streamer").value;
+      const sortOrder = document.getElementById("lib-sort").value;
+      const minScore = document.getElementById("lib-min-score").value;
+      const q = document.getElementById("lib-search").value.trim().toLowerCase();
+      const grid = document.getElementById("library-grid");
+
+      const hasFilters = streamerFilter !== "all" || sortOrder !== "score-desc" || minScore !== "all" || q !== "";
+      document.getElementById("lib-reset-btn").classList.toggle("hidden", !hasFilters);
+
+      let items = libraryCache.filter(c => {
+        if (streamerFilter !== "all" && (c.streamer || "unknown").toLowerCase() !== streamerFilter) return false;
+        if (minScore !== "all" && (c.virality_score || 0) < Number(minScore)) return false;
+        if (q && !c.title.toLowerCase().includes(q) && !(c.streamer || "").toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      items = [...items].sort((a, b) => {
+        if (sortOrder === "score-desc") return (b.virality_score || 0) - (a.virality_score || 0);
+        if (sortOrder === "score-asc") return (a.virality_score || 0) - (b.virality_score || 0);
+        if (sortOrder === "newest") return String(b.created_at || "").localeCompare(String(a.created_at || ""));
+        if (sortOrder === "oldest") return String(a.created_at || "").localeCompare(String(b.created_at || ""));
+        return 0;
+      });
+
+      document.getElementById("lib-count").textContent = `${items.length}`;
+
+      if (!items.length) {
+        grid.innerHTML = `<div class="panel subtext">No clips match your current filters. Try adjusting filters or switching to <b>All Local Clips</b>.</div>`;
+        return;
+      }
+      grid.innerHTML = items.map(c => `
+        <div class="card">
+          <div class="thumb-wrap" onclick="${c.video_url ? `openModal('${esc(c.id)}')` : ""}">
+            ${c.thumb_url ? `<img src="${esc(c.thumb_url)}" loading="lazy" alt="" />` : `<span class="subtext">${c.video_url ? "Ready to play" : "Pruned / Uploaded"}</span>`}
+            ${c.video_url ? `<span class="play-pill">▶ ${c.duration}s</span>` : `<span class="play-pill">${c.duration}s</span>`}
+          </div>
+          <div class="card-head">
+            <div class="card-title" style="font-size: var(--fs-body);">${esc(c.title)}</div>
+            <span class="badge badge-score" style="${c.virality_score >= 95 ? "background: linear-gradient(90deg, #f59e0b, #eab308); color: #000; font-weight: 700;" : ""}">${c.virality_score >= 95 ? "🔥 " + c.virality_score : c.virality_score}</span>
+          </div>
+          <div class="subtext">
+            ${esc(c.streamer)} ${c.uploaded ? "• ✅ YouTube" : "• Local"}
+          </div>
+          <div class="card-actions">
+            ${c.video_url ? `<button class="btn btn-sm btn-primary" onclick="openModal('${esc(c.id)}')">Play</button>` : ""}
+            ${c.video_url ? `<a class="btn btn-sm" href="${esc(c.video_url)}" download style="text-decoration:none;">Download</a>` : ""}
+            ${c.youtube_url ? `<a class="btn btn-sm" href="${esc(c.youtube_url)}" target="_blank" rel="noreferrer" style="text-decoration:none;">YouTube ↗</a>` : ""}
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function openModal(clipId) {
+      const clip = libraryCache.find(c => c.id === clipId);
+      if (!clip || !clip.video_url) return;
+      document.getElementById("modal-title").textContent = clip.title;
+      document.getElementById("modal-meta").textContent = `${clip.streamer} • Score ${clip.virality_score} • ${clip.duration}s`;
+      const vid = document.getElementById("modal-video");
+      vid.src = clip.video_url;
+      document.getElementById("video-modal").classList.add("open");
+      vid.play().catch(() => {});
+    }
+
+    function closeModal() {
+      const vid = document.getElementById("modal-video");
+      vid.pause();
+      vid.removeAttribute("src");
+      document.getElementById("video-modal").classList.remove("open");
+    }
+
+    (async function init() {
+      try {
+        const { user } = await api("/api/auth/me");
+        if (user) {
+          enterApp(user);
+        } else {
+          document.getElementById("auth-screen").classList.remove("hidden");
+        }
+      } catch {
+        document.getElementById("auth-screen").classList.remove("hidden");
+      }
+    })();
+  </script>
+</body>
+</html>
