@@ -3,644 +3,1614 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Live Clipper</title>
+  <title>Live Clipper — Autonomous Stream Studio</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #0b0e14;
-      --bg-elev: #121722;
-      --bg-card: #161c2a;
-      --bg-hover: #1d2536;
-      --border: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.16);
-      --text: #eef2f7;
-      --muted: #93a0b4;
-      --accent: #6366f1;
-      --accent-soft: rgba(99, 102, 241, 0.16);
-      --green: #10b981;
-      --green-soft: rgba(16, 185, 129, 0.15);
-      --red: #ef4444;
-      --red-soft: rgba(239, 68, 68, 0.15);
+      --bg-canvas: #07090d;
+      --bg-rail: #0b0e15;
+      --bg-surface: #101520;
+      --bg-card: #141a27;
+      --bg-elevated: #192131;
+      --bg-glass: rgba(20, 26, 39, 0.72);
+      --border: rgba(255, 255, 255, 0.07);
+      --border-hover: rgba(255, 255, 255, 0.16);
+      --border-accent: rgba(124, 92, 255, 0.45);
+      --text: #f3f6fb;
+      --text-secondary: #a2b0c6;
+      --text-muted: #67748b;
+      --accent: #7c5cff;
+      --accent-bright: #9b82ff;
+      --accent-soft: rgba(124, 92, 255, 0.14);
+      --mint: #10b981;
+      --mint-soft: rgba(16, 185, 129, 0.14);
       --amber: #f59e0b;
-      --radius: clamp(10px, 1.5vw, 14px);
-      --pad: clamp(12px, 2.2vw, 24px);
-      --fs-h1: clamp(1.05rem, 1.8vw + 0.6rem, 1.55rem);
-      --fs-h2: clamp(0.95rem, 1.2vw + 0.55rem, 1.2rem);
-      --fs-body: clamp(0.8rem, 0.5vw + 0.65rem, 0.94rem);
-      --fs-sm: clamp(0.7rem, 0.35vw + 0.58rem, 0.82rem);
+      --amber-soft: rgba(245, 158, 11, 0.15);
+      --coral: #f43f5e;
+      --coral-soft: rgba(244, 63, 94, 0.14);
+      --yt: #ff2b4a;
+      --twitch: #9146ff;
+      --kick: #53fc18;
+
+      --font-display: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+      --fs-display: clamp(1.35rem, 1.5vw + 0.85rem, 1.85rem);
+      --fs-h1: clamp(1.1rem, 1.2vw + 0.7rem, 1.48rem);
+      --fs-h2: clamp(0.92rem, 0.65vw + 0.65rem, 1.1rem);
+      --fs-body: clamp(0.78rem, 0.35vw + 0.65rem, 0.89rem);
+      --fs-sm: clamp(0.7rem, 0.25vw + 0.58rem, 0.79rem);
+      --fs-xs: clamp(0.64rem, 0.2vw + 0.53rem, 0.72rem);
+
+      --pad-main: clamp(14px, 2.2vw, 28px);
+      --pad-card: clamp(12px, 1.6vw, 18px);
+      --radius-lg: clamp(12px, 1.4vw, 18px);
+      --radius-md: clamp(9px, 1vw, 12px);
+      --shadow-card: 0 10px 30px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+      --shadow-glow: 0 0 0 1px rgba(124, 92, 255, 0.35), 0 14px 34px rgba(124, 92, 255, 0.16);
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
     body {
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
-      background: radial-gradient(circle at top right, #161d31 0%, var(--bg) 55%);
-      color: var(--text);
-      min-height: 100vh;
+      font-family: var(--font-sans);
       font-size: var(--fs-body);
-      line-height: 1.45;
-    }
-
-    button, input, select {
-      font: inherit;
-      color: inherit;
-    }
-
-    /* ── Auth Screen ── */
-    .auth-wrap {
+      color: var(--text);
+      background:
+        radial-gradient(900px 520px at 92% -10%, rgba(124, 92, 255, 0.14), transparent 60%),
+        radial-gradient(640px 440px at 8% 105%, rgba(16, 185, 129, 0.08), transparent 60%),
+        var(--bg-canvas);
       min-height: 100vh;
-      display: grid;
-      place-items: center;
-      padding: var(--pad);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
     }
 
-    .auth-card {
-      width: min(100%, 400px);
-      background: var(--bg-elev);
-      border: 1px solid var(--border-strong);
-      border-radius: 16px;
-      padding: clamp(20px, 4vw, 32px);
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
-    }
+    .tabular { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+    .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .hidden { display: none !important; }
+    button, input, select { font: inherit; color: inherit; }
 
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      margin-bottom: 18px;
-    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 99px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.22); }
 
-    .brand-dot {
-      width: 32px;
-      height: 32px;
+    /* ── Vector Brand Mark ── */
+    .logo-mark {
+      width: 34px;
+      height: 34px;
       border-radius: 10px;
-      background: linear-gradient(135deg, #6366f1, #10b981);
+      background: linear-gradient(135deg, #7c5cff 0%, #5b3df5 55%, #10b981 100%);
       display: grid;
       place-items: center;
-      font-weight: 700;
-      font-size: 0.9rem;
+      box-shadow: 0 6px 18px rgba(124, 92, 255, 0.32), inset 0 1px 0 rgba(255,255,255,0.28);
       flex-shrink: 0;
     }
 
-    .auth-tabs {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-      background: var(--bg);
-      padding: 4px;
-      border-radius: 10px;
-      margin-bottom: 18px;
-    }
-
-    .auth-tab {
-      border: none;
-      background: transparent;
-      padding: 8px;
-      border-radius: 8px;
-      cursor: pointer;
-      color: var(--muted);
-      font-weight: 500;
-      font-size: var(--fs-sm);
-      transition: 0.15s ease;
-    }
-
-    .auth-tab.active {
-      background: var(--bg-card);
-      color: var(--text);
-    }
-
-    .field {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-      margin-bottom: 14px;
-    }
-
-    .field label {
-      font-size: var(--fs-sm);
-      color: var(--muted);
-    }
-
-    .input {
-      width: 100%;
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      font-size: var(--fs-body);
-      outline: none;
-      transition: border-color 0.15s ease;
-    }
-
-    .input:focus { border-color: var(--accent); }
-
+    /* ── Controls & Buttons ── */
     .btn {
-      border: 1px solid var(--border);
-      background: var(--bg-card);
-      color: var(--text);
-      padding: 9px 14px;
-      border-radius: 10px;
-      cursor: pointer;
-      font-weight: 500;
-      font-size: var(--fs-sm);
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
-      transition: 0.15s ease;
+      gap: 7px;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-elevated);
+      color: var(--text);
+      font-size: var(--fs-sm);
+      font-weight: 500;
+      cursor: pointer;
       white-space: nowrap;
+      text-decoration: none;
+      transition: background 0.16s ease, border-color 0.16s ease, transform 0.12s ease, box-shadow 0.16s ease;
+    }
+    .btn:hover { background: #202a3d; border-color: var(--border-hover); }
+    .btn:active { transform: translateY(1px); }
+
+    .btn-primary {
+      background: linear-gradient(135deg, #7c5cff 0%, #6344f5 100%);
+      border-color: rgba(255, 255, 255, 0.16);
+      color: #fff;
+      box-shadow: 0 6px 18px rgba(124, 92, 255, 0.28);
+    }
+    .btn-primary:hover { filter: brightness(1.08); border-color: rgba(255,255,255,0.28); }
+
+    .btn-ghost { background: transparent; border-color: transparent; color: var(--text-secondary); }
+    .btn-ghost:hover { background: rgba(255,255,255,0.06); color: var(--text); border-color: transparent; }
+
+    .btn-danger {
+      background: var(--coral-soft);
+      border-color: rgba(244, 63, 94, 0.28);
+      color: #fda4af;
+    }
+    .btn-danger:hover { background: rgba(244, 63, 94, 0.24); border-color: rgba(244, 63, 94, 0.45); }
+
+    .btn-mint {
+      background: var(--mint-soft);
+      border-color: rgba(16, 185, 129, 0.28);
+      color: #6ee7b7;
+    }
+    .btn-mint:hover { background: rgba(16, 185, 129, 0.24); }
+
+    .btn-sm { padding: 6px 10px; font-size: var(--fs-xs); border-radius: 8px; }
+    .btn-icon { width: 32px; height: 32px; padding: 0; border-radius: 9px; }
+
+    .input, .select {
+      width: 100%;
+      background: var(--bg-rail);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: var(--fs-sm);
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .input::placeholder { color: var(--text-muted); }
+    .input:focus, .select:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(124, 92, 255, 0.16);
     }
 
-    .btn:hover { background: var(--bg-hover); border-color: var(--border-strong); }
-    .btn-primary { background: var(--accent); border-color: transparent; color: #fff; }
-    .btn-primary:hover { filter: brightness(1.1); background: var(--accent); }
-    .btn-danger { background: var(--red-soft); border-color: rgba(239, 68, 68, 0.3); color: #fca5a5; }
-    .btn-danger:hover { background: rgba(239, 68, 68, 0.25); }
-    .btn-sm { padding: 6px 10px; font-size: var(--fs-sm); border-radius: 8px; }
+    /* ══════════════════════════════════════════════════
+       AUTH SCREEN (Split-Screen Studio Showcase)
+       ══════════════════════════════════════════════════ */
+    .auth-screen {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 1.08fr 0.92fr;
+      background: var(--bg-canvas);
+    }
 
-    .err-box {
-      background: var(--red-soft);
-      border: 1px solid rgba(239, 68, 68, 0.3);
-      color: #fca5a5;
-      padding: 9px 12px;
-      border-radius: 9px;
+    .auth-showcase {
+      position: relative;
+      padding: clamp(28px, 5vw, 60px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border-right: 1px solid var(--border);
+      overflow: hidden;
+      background:
+        linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px),
+        radial-gradient(700px 480px at 20% 25%, rgba(124, 92, 255, 0.18), transparent 65%),
+        radial-gradient(560px 420px at 85% 85%, rgba(16, 185, 129, 0.12), transparent 60%),
+        #080b11;
+      background-size: 36px 36px, 36px 36px, auto, auto, auto;
+    }
+
+    .showcase-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      width: fit-content;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(124, 92, 255, 0.12);
+      border: 1px solid rgba(124, 92, 255, 0.28);
+      color: #c4b5fd;
+      font-size: var(--fs-xs);
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .showcase-title {
+      font-family: var(--font-display);
+      font-size: clamp(1.75rem, 2.8vw, 2.75rem);
+      font-weight: 800;
+      line-height: 1.12;
+      letter-spacing: -0.025em;
+      margin-top: 18px;
+      max-width: 16ch;
+    }
+
+    .showcase-title span {
+      background: linear-gradient(90deg, #a78bfa, #34d399);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .showcase-sub {
+      color: var(--text-secondary);
+      font-size: var(--fs-body);
+      max-width: 46ch;
+      margin-top: 14px;
+    }
+
+    .showcase-cards {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 28px;
+      max-width: 540px;
+    }
+
+    .mini-feature {
+      background: rgba(16, 21, 32, 0.78);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 13px;
+      padding: 14px;
+    }
+
+    .mini-feature-title {
+      font-weight: 600;
       font-size: var(--fs-sm);
+      margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .mini-feature-desc {
+      font-size: var(--fs-xs);
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+
+    .auth-pane {
+      display: grid;
+      place-items: center;
+      padding: clamp(20px, 4vw, 48px);
+    }
+
+    .auth-box {
+      width: min(100%, 410px);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hover);
+      border-radius: 20px;
+      padding: clamp(22px, 3.5vw, 34px);
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255,255,255,0.06);
+    }
+
+    .auth-head h2 {
+      font-family: var(--font-display);
+      font-size: clamp(1.2rem, 1.5vw, 1.45rem);
+      font-weight: 700;
+      letter-spacing: -0.015em;
+    }
+    .auth-head p {
+      font-size: var(--fs-sm);
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: var(--bg-canvas);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 4px;
+      margin: 18px 0;
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: var(--fs-xs);
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.16s ease;
+    }
+
+    .seg-btn.active {
+      background: var(--bg-elevated);
+      color: var(--text);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+    }
+
+    .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .field label { font-size: var(--fs-xs); font-weight: 500; color: var(--text-secondary); }
+
+    .pw-wrap { position: relative; }
+    .pw-eye {
+      position: absolute;
+      right: 8px;
+      top: 50%;
+      transform: translateY(-50%);
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 4px;
+      display: grid;
+      place-items: center;
+    }
+    .pw-eye:hover { color: var(--text); }
+
+    .err-banner {
+      background: var(--coral-soft);
+      border: 1px solid rgba(244, 63, 94, 0.35);
+      color: #fda4af;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: var(--fs-xs);
       margin-bottom: 14px;
       display: none;
     }
 
-    /* ── App Shell (Flexible & Intelligent Sizing) ── */
-    .shell {
+    @media (max-width: 880px) {
+      .auth-screen { grid-template-columns: 1fr; }
+      .auth-showcase {
+        border-right: none;
+        border-bottom: 1px solid var(--border);
+        padding: 22px;
+      }
+      .showcase-cards { display: none; }
+    }
+
+    /* ══════════════════════════════════════════════════
+       STUDIO APP SHELL (Fluid & Window-Adaptive)
+       ══════════════════════════════════════════════════ */
+    .studio-shell {
       display: flex;
       min-height: 100vh;
       width: 100%;
     }
 
-    .sidebar {
-      width: 230px;
+    .rail {
+      width: 244px;
       flex-shrink: 0;
-      background: var(--bg-elev);
+      background: var(--bg-rail);
       border-right: 1px solid var(--border);
       padding: 16px 12px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      transition: width 0.2s ease, padding 0.2s ease;
+      gap: 6px;
+      transition: width 0.22s cubic-bezier(0.22, 1, 0.36, 1), padding 0.22s ease;
     }
 
-    .sidebar.collapsed {
-      width: 68px;
-      padding: 16px 8px;
-    }
+    .rail.collapsed { width: 72px; padding: 16px 10px; }
+    .rail.collapsed .hide-collapsed { display: none !important; }
+    .rail.collapsed .rail-head { justify-content: center; }
+    .rail.collapsed .nav-item { justify-content: center; padding: 10px; }
+    .rail.collapsed .rail-footer { justify-content: center; padding: 10px 0; }
 
-    .sidebar.collapsed .nav-label,
-    .sidebar.collapsed .brand-text,
-    .sidebar.collapsed .user-pill-text {
-      display: none;
-    }
-
-    .sidebar-top {
+    .rail-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      padding: 4px 6px 14px;
+      gap: 10px;
+      padding: 2px 6px 16px;
     }
 
-    .nav-btn {
+    .brand-link {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand-name {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 0.98rem;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+    }
+
+    .nav-group { display: flex; flex-direction: column; gap: 4px; }
+
+    .nav-item {
       width: 100%;
-      border: none;
-      background: transparent;
-      color: var(--muted);
+      display: flex;
+      align-items: center;
+      gap: 11px;
       padding: 10px 12px;
-      border-radius: 10px;
-      display: flex;
-      align-items: center;
-      gap: 10px;
+      border-radius: 11px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: var(--fs-sm);
+      font-weight: 500;
       cursor: pointer;
-      font-size: var(--fs-body);
+      transition: 0.16s ease;
       text-align: left;
-      transition: 0.15s ease;
+      white-space: nowrap;
     }
 
-    .sidebar.collapsed .nav-btn { justify-content: center; padding: 10px; }
+    .nav-item:hover {
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text);
+    }
 
-    .nav-btn:hover { background: var(--bg-card); color: var(--text); }
-    .nav-btn.active { background: var(--accent-soft); color: #c7d2fe; font-weight: 500; }
+    .nav-item.active {
+      background: var(--accent-soft);
+      border-color: var(--border-accent);
+      color: #dcd4ff;
+      font-weight: 600;
+    }
 
-    .sidebar-foot {
+    .nav-count {
+      margin-left: auto;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      padding: 2px 7px;
+      border-radius: 99px;
+      background: rgba(255,255,255,0.06);
+      color: var(--text-secondary);
+    }
+
+    .rail-status-card {
       margin-top: auto;
-      padding-top: 12px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      font-size: var(--fs-xs);
+    }
+
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--mint);
+      box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6);
+      animation: livePulse 2s infinite;
+      flex-shrink: 0;
+    }
+
+    .pulse-dot.amber {
+      background: var(--amber);
+      box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.5);
+    }
+
+    @keyframes livePulse {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.55); }
+      70% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    .rail-footer {
+      padding: 12px 6px 4px;
       border-top: 1px solid var(--border);
+      margin-top: 10px;
       display: flex;
       align-items: center;
       gap: 10px;
-      padding-inline: 6px;
     }
 
-    .avatar {
-      width: 30px;
-      height: 30px;
+    .avatar-ring {
+      width: 32px;
+      height: 32px;
       border-radius: 50%;
-      background: var(--accent-soft);
-      color: #c7d2fe;
+      background: linear-gradient(135deg, rgba(124, 92, 255, 0.35), rgba(16, 185, 129, 0.25));
+      border: 1px solid rgba(255,255,255,0.16);
       display: grid;
       place-items: center;
-      font-weight: 600;
+      font-family: var(--font-display);
+      font-weight: 700;
       font-size: 0.78rem;
       flex-shrink: 0;
     }
 
-    .main {
+    /* Main Workspace Container */
+    .workspace {
       flex: 1;
       min-width: 0;
       container-type: inline-size;
       container-name: workspace;
-      padding: var(--pad);
+      padding: var(--pad-main);
       display: flex;
       flex-direction: column;
-      gap: clamp(12px, 2vw, 20px);
+      gap: clamp(14px, 2vw, 22px);
     }
 
-    /* Adaptive topbar for narrow windows */
-    @media (max-width: 720px) {
-      .shell { flex-direction: column; }
-      .sidebar {
+    /* Narrow window: rail seamlessly converts into sleek top bar */
+    @media (max-width: 760px) {
+      .studio-shell { flex-direction: column; }
+      .rail {
         width: 100% !important;
         flex-direction: row;
         align-items: center;
         border-right: none;
         border-bottom: 1px solid var(--border);
-        padding: 10px 12px !important;
+        padding: 10px 14px !important;
+        gap: 10px;
         overflow-x: auto;
       }
-      .sidebar-top { padding: 0; margin-right: auto; }
-      .collapse-btn { display: none; }
-      .nav-list { display: flex; gap: 4px; }
-      .nav-btn { width: auto; padding: 8px 10px; font-size: var(--fs-sm); }
-      .sidebar-foot { margin-top: 0; padding-top: 0; border-top: none; }
-      .user-pill-text { display: none; }
+      .rail-head { padding: 0; }
+      .collapse-toggle, .rail-status-card, .rail-footer .hide-collapsed { display: none !important; }
+      .nav-group { flex-direction: row; gap: 4px; margin-left: auto; }
+      .nav-item { width: auto; padding: 7px 11px; }
+      .nav-count { display: none; }
+      .rail-footer { margin-top: 0; padding: 0; border-top: none; }
     }
 
-    @media (max-width: 460px) {
-      .nav-label { display: none; }
-      .brand-text { display: none; }
+    @media (max-width: 480px) {
+      .brand-name, .nav-item .nav-text { display: none; }
+      .nav-item { padding: 8px 10px; }
     }
 
-    .header-bar {
+    /* ── Header & Telemetry Bar ── */
+    .page-head {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-    }
-
-    .header-bar h1 { font-size: var(--fs-h1); font-weight: 600; }
-    .subtext { font-size: var(--fs-sm); color: var(--muted); }
-
-    .panel {
-      background: var(--bg-elev);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: clamp(12px, 2vw, 20px);
-      container-type: inline-size;
-    }
-
-    .add-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
-      gap: 10px;
-      align-items: end;
-    }
-
-    .cards-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
-      gap: clamp(10px, 1.6vw, 16px);
-    }
-
-    .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: clamp(12px, 1.8vw, 16px);
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      container-type: inline-size;
-      transition: border-color 0.15s ease, transform 0.15s ease;
-    }
-
-    .card:hover { border-color: var(--border-strong); }
-
-    .card-head {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .card-title {
-      font-size: var(--fs-h2);
-      font-weight: 600;
-      word-break: break-word;
-    }
-
-    .badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 3px 8px;
-      border-radius: 999px;
-      font-size: var(--fs-sm);
-      font-weight: 500;
-      white-space: nowrap;
-    }
-
-    .badge-live { background: var(--green-soft); color: #6ee7b7; }
-    .badge-off { background: rgba(148, 163, 184, 0.12); color: var(--muted); }
-    .badge-score { background: var(--accent-soft); color: #c7d2fe; }
-
-    .card-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: auto;
-      padding-top: 6px;
-      border-top: 1px solid var(--border);
-    }
-
-    /* Container query: when card shrinks below 230px, tighten controls */
-    @container (max-width: 230px) {
-      .card-actions { flex-direction: column; }
-      .card-actions .btn, .card-actions select { width: 100%; }
-    }
-
-    /* Library Thumbnails */
-    .thumb-wrap {
-      position: relative;
-      width: 100%;
-      aspect-ratio: 16 / 9;
-      background: #0a0d13;
-      border-radius: 9px;
-      overflow: hidden;
-      display: grid;
-      place-items: center;
-      cursor: pointer;
-    }
-
-    .thumb-wrap img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-
-    .play-pill {
-      position: absolute;
-      inset: auto auto 8px 8px;
-      background: rgba(0, 0, 0, 0.72);
-      padding: 4px 9px;
-      border-radius: 999px;
-      font-size: var(--fs-sm);
-      backdrop-filter: blur(4px);
-    }
-
-    /* Modal Player */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, 0.75);
-      display: none;
-      place-items: center;
-      padding: var(--pad);
-      z-index: 50;
-    }
-
-    .modal-backdrop.open { display: grid; }
-
-    .modal-box {
-      width: min(100%, 720px);
-      background: var(--bg-elev);
-      border: 1px solid var(--border-strong);
-      border-radius: 16px;
-      padding: 16px;
-      display: flex;
-      flex-direction: column;
       gap: 12px;
     }
 
-    .modal-box video {
-      width: 100%;
-      max-height: 70vh;
+    .page-title {
+      font-family: var(--font-display);
+      font-size: var(--fs-display);
+      font-weight: 700;
+      letter-spacing: -0.025em;
+      line-height: 1.15;
+    }
+
+    .page-sub {
+      font-size: var(--fs-sm);
+      color: var(--text-secondary);
+      margin-top: 3px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+      gap: clamp(10px, 1.4vw, 14px);
+    }
+
+    .kpi-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: clamp(12px, 1.5vw, 16px);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .kpi-label {
+      font-size: var(--fs-xs);
+      color: var(--text-muted);
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .kpi-val {
+      font-family: var(--font-display);
+      font-size: clamp(1.1rem, 1.2vw + 0.65rem, 1.45rem);
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .kpi-foot { font-size: var(--fs-xs); color: var(--text-secondary); }
+
+    .meter-track {
+      height: 5px;
+      border-radius: 99px;
+      background: rgba(255,255,255,0.06);
+      overflow: hidden;
+      margin-top: 2px;
+    }
+    .meter-fill {
+      height: 100%;
+      border-radius: 99px;
+      background: linear-gradient(90deg, var(--accent), var(--mint));
+      transition: width 0.35s ease;
+    }
+
+    /* ── Watch Channel Studio Panel ── */
+    .studio-panel {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hover);
+      border-radius: var(--radius-lg);
+      padding: var(--pad-card);
+      box-shadow: var(--shadow-card);
+    }
+
+    .add-channel-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+      gap: 14px;
+      align-items: end;
+    }
+
+    .platform-pills {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+
+    .plat-pill {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 6px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--bg-rail);
+      font-size: var(--fs-xs);
+      font-weight: 600;
+      color: var(--text-secondary);
+      cursor: pointer;
+      transition: 0.15s ease;
+    }
+
+    .plat-pill.active[data-p="youtube"] { background: rgba(255,43,74,0.14); border-color: rgba(255,43,74,0.45); color: #ff7b8f; }
+    .plat-pill.active[data-p="twitch"] { background: rgba(145,70,255,0.16); border-color: rgba(145,70,255,0.48); color: #c4a7ff; }
+    .plat-pill.active[data-p="kick"] { background: rgba(83,252,24,0.12); border-color: rgba(83,252,24,0.42); color: #8bff65; }
+
+    .format-cards {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .format-opt {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
       border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-rail);
+      cursor: pointer;
+      font-size: var(--fs-xs);
+      font-weight: 600;
+      color: var(--text-secondary);
+      transition: 0.15s ease;
+    }
+
+    .format-opt.active {
+      background: var(--accent-soft);
+      border-color: var(--border-accent);
+      color: #e4ddff;
+    }
+
+    .mini-ratio {
+      width: 14px;
+      height: 22px;
+      border-radius: 3px;
+      border: 1px solid currentColor;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .mini-ratio .top { height: 42%; background: currentColor; opacity: 0.7; }
+    .mini-ratio .mid { margin: auto 1px; height: 44%; background: currentColor; opacity: 0.85; border-radius: 1px; }
+
+    /* ── Streamer Cards ── */
+    .streamers-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+      gap: clamp(10px, 1.5vw, 16px);
+    }
+
+    .s-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: var(--pad-card);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      cursor: pointer;
+      container-type: inline-size;
+      box-shadow: var(--shadow-card);
+      transition: border-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .s-card:hover {
+      border-color: var(--border-hover);
+      transform: translateY(-2px);
+    }
+
+    .s-card.is-live {
+      border-color: rgba(16, 185, 129, 0.35);
+      box-shadow: 0 12px 32px rgba(16, 185, 129, 0.08), var(--shadow-card);
+    }
+
+    .s-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+
+    .s-identity { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+    .plat-avatar {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      border: 1px solid var(--border);
+    }
+    .plat-avatar.youtube { background: rgba(255,43,74,0.12); color: #ff5b73; }
+    .plat-avatar.twitch { background: rgba(145,70,255,0.14); color: #b78aff; }
+    .plat-avatar.kick { background: rgba(83,252,24,0.11); color: #70ff47; }
+
+    .s-name {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: var(--fs-h2);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .s-handle {
+      font-size: var(--fs-xs);
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .status-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 99px;
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .status-badge.live { background: var(--mint-soft); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.3); }
+    .status-badge.offline { background: rgba(255,255,255,0.05); color: var(--text-muted); border: 1px solid var(--border); }
+
+    .live-ticker {
+      background: rgba(16, 185, 129, 0.07);
+      border: 1px solid rgba(16, 185, 129, 0.2);
+      border-radius: 9px;
+      padding: 7px 10px;
+      font-size: var(--fs-xs);
+      color: #a7f3d0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .fmt-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--bg-rail);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 5px 7px;
+    }
+
+    .fmt-pills {
+      display: flex;
+      gap: 4px;
+      background: rgba(255,255,255,0.03);
+      border-radius: 7px;
+      padding: 2px;
+    }
+
+    .fmt-pill {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.69rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.14s ease;
+    }
+    .fmt-pill.active {
+      background: var(--accent-soft);
+      color: #dcd4ff;
+      box-shadow: inset 0 0 0 1px var(--border-accent);
+    }
+
+    .s-metrics {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: var(--fs-xs);
+      color: var(--text-secondary);
+    }
+    .s-metrics span b { color: var(--text); font-weight: 600; }
+
+    .s-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      margin-top: auto;
+    }
+
+    @container (max-width: 245px) {
+      .fmt-bar { flex-direction: column; align-items: stretch; }
+      .fmt-pills { justify-content: space-between; }
+      .fmt-pill { flex: 1; text-align: center; }
+      .s-metrics { flex-wrap: wrap; gap: 6px 10px; }
+    }
+
+    /* ══════════════════════════════════════════════════
+       CLIP LIBRARY (Filter Ribbon + 9:16 Theater Cards)
+       ══════════════════════════════════════════════════ */
+    .filter-ribbon {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 12px;
+    }
+
+    .filter-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-rail);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 5px 10px;
+      font-size: var(--fs-xs);
+    }
+
+    .filter-chip span { color: var(--text-muted); font-weight: 500; }
+    .filter-chip select {
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-weight: 600;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .search-wrap {
+      position: relative;
+      flex: 1 1 170px;
+      min-width: 140px;
+    }
+    .search-wrap svg {
+      position: absolute;
+      left: 10px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--text-muted);
+      pointer-events: none;
+    }
+    .search-wrap .input { padding-left: 32px; padding-block: 6px; }
+
+    .clips-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 235px), 1fr));
+      gap: clamp(12px, 1.6vw, 18px);
+    }
+
+    .clips-grid.list-mode {
+      grid-template-columns: 1fr;
+    }
+
+    .c-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: var(--shadow-card);
+      transition: transform 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .c-card:hover {
+      transform: translateY(-3px);
+      border-color: var(--border-hover);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.42);
+    }
+
+    .clips-grid.list-mode .c-card {
+      flex-direction: row;
+      align-items: stretch;
+    }
+
+    .poster {
+      position: relative;
+      aspect-ratio: 9 / 14;
+      background: radial-gradient(circle at center, #1b2234 0%, #090c12 100%);
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    .clips-grid.list-mode .poster {
+      width: 112px;
+      flex-shrink: 0;
+      aspect-ratio: auto;
+      min-height: 120px;
+    }
+
+    .poster img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transition: transform 0.35s ease;
+    }
+    .c-card:hover .poster img { transform: scale(1.04); }
+
+    .poster-scrim {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(7,9,13,0.45) 0%, transparent 35%, transparent 58%, rgba(7,9,13,0.92) 100%);
+      pointer-events: none;
+    }
+
+    .poster-top {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .streamer-tag {
+      padding: 4px 9px;
+      border-radius: 99px;
+      background: rgba(10, 13, 20, 0.78);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.14);
+      font-size: 0.68rem;
+      font-weight: 600;
+      text-transform: capitalize;
+    }
+
+    .score-ring {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      border-radius: 50%;
+      background: rgba(10, 13, 20, 0.82);
+      backdrop-filter: blur(8px);
+      display: grid;
+      place-items: center;
+    }
+    .score-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+    .score-ring span {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+
+    .play-medallion {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(0.92);
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      opacity: 0.85;
+      transition: transform 0.2s ease, opacity 0.2s ease, background 0.2s ease;
+    }
+    .c-card:hover .play-medallion {
+      transform: translate(-50%, -50%) scale(1.04);
+      opacity: 1;
+      background: var(--accent);
+      border-color: rgba(255,255,255,0.5);
+    }
+
+    .poster-bottom {
+      position: absolute;
+      bottom: 10px;
+      left: 10px;
+      right: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .dur-pill {
+      padding: 3px 8px;
+      border-radius: 7px;
+      background: rgba(10, 13, 20, 0.82);
+      font-family: var(--font-mono);
+      font-size: 0.67rem;
+      color: #e2e8f0;
+    }
+
+    .yt-pill {
+      padding: 3px 8px;
+      border-radius: 7px;
+      font-size: 0.67rem;
+      font-weight: 600;
+    }
+    .yt-pill.pub { background: var(--mint-soft); color: #6ee7b7; border: 1px solid rgba(16,185,129,0.3); }
+    .yt-pill.loc { background: rgba(255,255,255,0.08); color: #cbd5e1; }
+
+    .c-body {
+      padding: 12px 14px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .c-title {
+      font-family: var(--font-display);
+      font-size: var(--fs-body);
+      font-weight: 600;
+      line-height: 1.32;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .c-meta {
+      font-size: var(--fs-xs);
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .c-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: auto;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* ── Broadcast Inspector Modal ── */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(5, 7, 11, 0.82);
+      backdrop-filter: blur(8px);
+      display: none;
+      place-items: center;
+      padding: clamp(12px, 3vw, 32px);
+      z-index: 80;
+    }
+    .modal-backdrop.open { display: grid; }
+
+    .inspector {
+      width: min(100%, 920px);
+      max-height: 90vh;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-hover);
+      border-radius: 20px;
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      box-shadow: 0 32px 80px rgba(0, 0, 0, 0.7);
+    }
+
+    .inspector-stage {
+      background: #05070a;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+      border-right: 1px solid var(--border);
+    }
+    .inspector-stage video {
+      width: 100%;
+      max-height: 76vh;
+      border-radius: 12px;
       background: #000;
     }
 
-    .toolbar {
+    .inspector-detail {
+      padding: clamp(16px, 2.4vw, 24px);
       display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
     }
 
-    .hidden { display: none !important; }
+    .detail-block {
+      background: var(--bg-rail);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      font-size: var(--fs-xs);
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+    .detail-block h4 {
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      font-size: 0.65rem;
+      margin-bottom: 6px;
+    }
+
+    @media (max-width: 780px) {
+      .inspector { grid-template-columns: 1fr; overflow-y: auto; }
+      .inspector-stage { border-right: none; border-bottom: 1px solid var(--border); }
+      .inspector-stage video { max-height: 46vh; width: auto; max-width: 100%; }
+    }
+
+    /* ── Settings Grid ── */
+    .settings-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+      gap: 16px;
+    }
+
+    .rule-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: var(--fs-xs);
+      color: var(--text-secondary);
+    }
+    .rule-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 9px;
+      background: var(--bg-rail);
+      border: 1px solid var(--border);
+    }
+    .rule-row b { color: var(--text); }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-hover);
+      color: var(--text);
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: var(--fs-xs);
+      box-shadow: 0 16px 40px rgba(0,0,0,0.5);
+      z-index: 120;
+      opacity: 0;
+      transform: translateY(10px);
+      pointer-events: none;
+      transition: 0.2s ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
   </style>
 </head>
 <body>
-  <!-- AUTH VIEW -->
-  <div id="auth-screen" class="auth-wrap hidden">
-    <div class="auth-card">
-      <div class="brand">
-        <div class="brand-dot">LC</div>
-        <div>
-          <div style="font-weight: 600;">Live Clipper</div>
-          <div class="subtext">Local account &amp; streamer workspace</div>
+
+  <!-- ══════════════════════════════════════════════════
+       AUTH SCREEN (Split-Screen Studio Onboarding)
+       ══════════════════════════════════════════════════ -->
+  <section id="auth-screen" class="auth-screen hidden">
+    <div class="auth-showcase">
+      <div>
+        <div class="brand-link" style="margin-bottom: 36px;">
+          <div class="logo-mark">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+          </div>
+          <span class="brand-name" style="font-size: 1.08rem;">Live Clipper Studio</span>
+        </div>
+
+        <div class="showcase-eyebrow">
+          <span class="pulse-dot"></span> Autonomous Broadcast Engine
+        </div>
+        <h1 class="showcase-title">Turn live streams into <span>viral Shorts</span> automatically.</h1>
+        <p class="showcase-sub">
+          Continuous 20-minute rolling ingest across YouTube, Twitch, and Kick with hybrid sensory virality scoring, face-tracked 40/60 layouts, and 2-2-2 EST slot publishing.
+        </p>
+
+        <div class="showcase-cards">
+          <div class="mini-feature">
+            <div class="mini-feature-title">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9b82ff" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+              24/7 Rolling Buffer
+            </div>
+            <div class="mini-feature-desc">Instant context-aware extraction without waiting for VODs to end.</div>
+          </div>
+          <div class="mini-feature">
+            <div class="mini-feature-title">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
+              Hybrid AI + Vision
+            </div>
+            <div class="mini-feature-desc">Optical flow &amp; acoustic surge check eliminates Frame-0 dead air.</div>
+          </div>
+          <div class="mini-feature">
+            <div class="mini-feature-title">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 11h18"/></svg>
+              40/60 &amp; YuNet CTR
+            </div>
+            <div class="mini-feature-desc">Facecam split rendering plus automated high-CTR 9:16 thumbnails.</div>
+          </div>
+          <div class="mini-feature">
+            <div class="mini-feature-title">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fb7185" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              2-2-2 EST Auto-Publish
+            </div>
+            <div class="mini-feature-desc">35-minute paced peak slots with zero-drafts enforcement.</div>
+          </div>
         </div>
       </div>
 
-      <div class="auth-tabs">
-        <button class="auth-tab active" id="tab-login" onclick="switchAuthTab('login')">Log In</button>
-        <button class="auth-tab" id="tab-register" onclick="switchAuthTab('register')">Create Account</button>
+      <div style="font-size: var(--fs-xs); color: var(--text-muted); margin-top: 24px;">
+        Local PostgreSQL Session Persistence &bull; Your tracked channels &amp; library stay synced across logins.
       </div>
-
-      <div id="auth-error" class="err-box"></div>
-
-      <form id="auth-form" onsubmit="submitAuth(event)">
-        <div class="field hidden" id="name-field">
-          <label>Name</label>
-          <input class="input" type="text" id="auth-name" placeholder="Your name" />
-        </div>
-        <div class="field">
-          <label>Email</label>
-          <input class="input" type="email" id="auth-email" placeholder="you@example.com" required />
-        </div>
-        <div class="field">
-          <label>Password</label>
-          <input class="input" type="password" id="auth-password" placeholder="At least 6 characters" required />
-        </div>
-        <button class="btn btn-primary" type="submit" style="width: 100%; padding: 11px;" id="auth-submit-btn">
-          Log In
-        </button>
-      </form>
     </div>
-  </div>
 
-  <!-- APP SHELL -->
-  <div id="app-shell" class="shell hidden">
-    <aside class="sidebar" id="sidebar">
-      <div class="sidebar-top">
-        <div class="brand" style="margin-bottom: 0;">
-          <div class="brand-dot">LC</div>
-          <span class="brand-text" style="font-weight: 600;">Live Clipper</span>
+    <div class="auth-pane">
+      <div class="auth-box">
+        <div class="auth-head">
+          <h2 id="auth-heading">Welcome back</h2>
+          <p id="auth-subheading">Sign in to open your Live Clipper workspace</p>
         </div>
-        <button class="btn btn-sm collapse-btn" onclick="toggleSidebar()" title="Collapse / Extend">⇄</button>
+
+        <div class="segmented">
+          <button type="button" class="seg-btn active" id="tab-login" onclick="switchAuthTab('login')">Sign In</button>
+          <button type="button" class="seg-btn" id="tab-register" onclick="switchAuthTab('register')">Create Account</button>
+        </div>
+
+        <div id="auth-error" class="err-banner"></div>
+
+        <form onsubmit="submitAuth(event)">
+          <div class="field hidden" id="name-field">
+            <label for="auth-name">Display Name</label>
+            <input class="input" type="text" id="auth-name" placeholder="e.g. Studio Lead" />
+          </div>
+          <div class="field">
+            <label for="auth-email">Email Address</label>
+            <input class="input" type="email" id="auth-email" placeholder="you@domain.com" required autocomplete="email" />
+          </div>
+          <div class="field">
+            <label for="auth-password">Password</label>
+            <div class="pw-wrap">
+              <input class="input" type="password" id="auth-password" placeholder="At least 6 characters" required style="padding-right: 36px;" />
+              <button type="button" class="pw-eye" onclick="togglePw()" title="Show/Hide password">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+            </div>
+          </div>
+          <button class="btn btn-primary" type="submit" style="width: 100%; padding: 11px; margin-top: 6px;" id="auth-submit-btn">
+            Sign In to Studio
+          </button>
+        </form>
+      </div>
+    </div>
+  </section>
+
+  <!-- ══════════════════════════════════════════════════
+       MAIN STUDIO WORKSPACE
+       ══════════════════════════════════════════════════ -->
+  <div id="app-shell" class="studio-shell hidden">
+    <aside class="rail" id="rail">
+      <div class="rail-head">
+        <div class="brand-link">
+          <div class="logo-mark">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            </svg>
+          </div>
+          <span class="brand-name hide-collapsed">Live Clipper</span>
+        </div>
+        <button class="btn btn-ghost btn-icon collapse-toggle" onclick="toggleSidebar()" title="Collapse / Expand Rail">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        </button>
       </div>
 
-      <div class="nav-list">
-        <button class="nav-btn active" data-view="live" onclick="switchView('live')">
-          <span>📡</span><span class="nav-label">Live Clipper</span>
+      <nav class="nav-group">
+        <button class="nav-item active" data-view="live" onclick="switchView('live')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.9 19.1C1 15.2 1 8.8 4.9 4.9"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M19.1 4.9C23 8.8 23 15.1 19.1 19"/>
+          </svg>
+          <span class="nav-text hide-collapsed">Live Studio</span>
+          <span class="nav-count hide-collapsed" id="nav-streamer-count">0</span>
         </button>
-        <button class="nav-btn" data-view="library" onclick="switchView('library')">
-          <span>🎬</span><span class="nav-label">Clip Library</span>
+
+        <button class="nav-item" data-view="library" onclick="switchView('library')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="2" width="20" height="20" rx="2.18" ry="2.18"/><line x1="7" y1="2" x2="7" y2="22"/><line x1="17" y1="2" x2="17" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/><line x1="2" y1="7" x2="7" y2="7"/><line x1="2" y1="17" x2="7" y2="17"/><line x1="17" y1="17" x2="22" y2="17"/><line x1="17" y1="7" x2="22" y2="7"/>
+          </svg>
+          <span class="nav-text hide-collapsed">Clip Library</span>
+          <span class="nav-count hide-collapsed" id="nav-clip-count">0</span>
         </button>
-        <button class="nav-btn" data-view="settings" onclick="switchView('settings')">
-          <span>⚙️</span><span class="nav-label">Settings</span>
+
+        <button class="nav-item" data-view="settings" onclick="switchView('settings')">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+          </svg>
+          <span class="nav-text hide-collapsed">Settings</span>
         </button>
+      </nav>
+
+      <div class="rail-status-card hide-collapsed" id="rail-status-card">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;">
+          <span style="color:var(--text-muted);font-weight:600;">PIPELINE</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;font-weight:600;" id="rail-workers-label">
+            <span class="pulse-dot amber" id="rail-workers-dot"></span> Checking
+          </span>
+        </div>
+        <div class="mono" style="color:var(--text-secondary);font-size:0.68rem;" id="rail-est-slot">--:-- EST</div>
       </div>
 
-      <div class="sidebar-foot">
-        <div class="avatar" id="user-avatar">U</div>
-        <div class="user-pill-text" style="min-width: 0;">
-          <div id="user-name" style="font-size: var(--fs-sm); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></div>
-          <div id="user-email" class="subtext" style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"></div>
+      <div class="rail-footer">
+        <div class="avatar-ring" id="user-avatar">U</div>
+        <div class="hide-collapsed" style="min-width: 0;">
+          <div id="user-name" style="font-size: var(--fs-xs); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
+          <div id="user-email" style="font-size: 0.68rem; color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"></div>
         </div>
       </div>
     </aside>
 
-    <main class="main">
-      <!-- LIVE CLIPPER VIEW -->
+    <main class="workspace">
+
+      <!-- ── VIEW 1: LIVE STUDIO ── -->
       <section id="view-live">
-        <div class="header-bar" style="margin-bottom: 14px;">
+        <div class="page-head" style="margin-bottom: 16px;">
           <div>
-            <h1>Live Clipper</h1>
-            <div class="subtext">Monitored streamers are saved to your account.</div>
+            <h1 class="page-title">Live Studio</h1>
+            <p class="page-sub">Real-time channel monitoring across YouTube, Twitch, and Kick.</p>
           </div>
-          <div class="toolbar">
-            <button class="btn btn-sm" onclick="toggleAddPanel()">+ Add Streamer</button>
-            <button class="btn btn-sm" onclick="loadStreamers()">Refresh</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary" onclick="toggleAddPanel()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              Watch Channel
+            </button>
+            <button class="btn" onclick="refreshAll()">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              Refresh
+            </button>
           </div>
         </div>
 
-        <div class="panel hidden" id="add-panel" style="margin-bottom: 16px;">
-          <form class="add-grid" onsubmit="addStreamer(event)">
-            <div class="field" style="margin-bottom: 0;">
+        <!-- 4-Card Telemetry Strip -->
+        <div class="kpi-grid" style="margin-bottom: 18px;">
+          <div class="kpi-card">
+            <div class="kpi-label">
+              <span>Tracked Channels</span>
+              <span class="pulse-dot" id="kpi-live-dot" style="display:none;"></span>
+            </div>
+            <div class="kpi-val tabular" id="kpi-channels">—</div>
+            <div class="kpi-foot" id="kpi-channels-sub">Loading channels...</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Generated Clips</span></div>
+            <div class="kpi-val tabular" id="kpi-clips">—</div>
+            <div class="kpi-foot" id="kpi-clips-sub">Local + Published Shorts</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Upload Window (2-2-2)</span></div>
+            <div class="kpi-val tabular" id="kpi-slot">—</div>
+            <div class="kpi-foot mono" id="kpi-slot-sub">EST Peak Cadence</div>
+          </div>
+
+          <div class="kpi-card">
+            <div class="kpi-label"><span>Disk Quota Ceiling</span></div>
+            <div class="kpi-val tabular" id="kpi-storage">—</div>
+            <div class="meter-track"><div class="meter-fill" id="kpi-storage-bar" style="width: 0%;"></div></div>
+          </div>
+        </div>
+
+        <!-- Collapsible Watch Channel Form -->
+        <div class="studio-panel hidden" id="add-panel" style="margin-bottom: 18px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+            <div>
+              <div style="font-family:var(--font-display);font-weight:700;font-size:var(--fs-h2);">Add Live Channel</div>
+              <div style="font-size:var(--fs-xs);color:var(--text-muted);">Monitor automatically starts clipping moments as soon as stream goes live.</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAddPanel()">Close</button>
+          </div>
+
+          <form class="add-channel-grid" onsubmit="addStreamer(event)">
+            <div class="field" style="margin-bottom:0;">
+              <label>Platform</label>
+              <div class="platform-pills">
+                <button type="button" class="plat-pill active" data-p="youtube" onclick="pickPlatform('youtube')">YouTube</button>
+                <button type="button" class="plat-pill" data-p="twitch" onclick="pickPlatform('twitch')">Twitch</button>
+                <button type="button" class="plat-pill" data-p="kick" onclick="pickPlatform('kick')">Kick</button>
+              </div>
+              <input type="hidden" id="s-platform" value="youtube" />
+            </div>
+
+            <div class="field" style="margin-bottom:0;">
               <label>Streamer Name</label>
               <input class="input" id="s-name" placeholder="e.g. IShowSpeed" required />
             </div>
-            <div class="field" style="margin-bottom: 0;">
-              <label>Platform</label>
-              <select class="input" id="s-platform">
-                <option value="youtube">YouTube</option>
-                <option value="twitch">Twitch</option>
-                <option value="kick">Kick</option>
-              </select>
-            </div>
-            <div class="field" style="margin-bottom: 0;">
-              <label>Handle / URL</label>
+
+            <div class="field" style="margin-bottom:0;">
+              <label>Handle / Channel URL</label>
               <input class="input" id="s-identifier" placeholder="@IShowSpeed" required />
             </div>
-            <div class="field" style="margin-bottom: 0;">
-              <label>Layout</label>
-              <select class="input" id="s-format">
-                <option value="40_60">40/60 Split</option>
-                <option value="crop">Top-Down Blur</option>
-              </select>
+
+            <div class="field" style="margin-bottom:0;">
+              <label>Render Layout</label>
+              <div class="format-cards">
+                <button type="button" class="format-opt active" data-fmt="40_60" onclick="pickFormat('40_60')">
+                  <span class="mini-ratio"><span class="top"></span></span> 40/60 Split
+                </button>
+                <button type="button" class="format-opt" data-fmt="crop" onclick="pickFormat('crop')">
+                  <span class="mini-ratio"><span class="mid"></span></span> Top-Down Blur
+                </button>
+              </div>
+              <input type="hidden" id="s-format" value="40_60" />
             </div>
-            <div class="field" style="margin-bottom: 0;">
-              <label>Min Virality</label>
-              <select class="input" id="s-score">
-                <option value="70">70+ (More clips)</option>
-                <option value="75" selected>75+ (Balanced)</option>
-                <option value="85">85+ (Only best)</option>
-              </select>
-            </div>
-            <div class="field" style="margin-bottom: 0;">
+
+            <div class="field" style="margin-bottom:0;">
               <label>Buffer Window</label>
-              <select class="input" id="s-buffer">
+              <select class="select" id="s-buffer">
                 <option value="5">5 Minutes</option>
                 <option value="10">10 Minutes</option>
                 <option value="15">15 Minutes</option>
                 <option value="20" selected>20 Minutes</option>
               </select>
             </div>
-            <button class="btn btn-primary" type="submit">Save Streamer</button>
+
+            <div class="field" style="margin-bottom:0;">
+              <label>Min Virality</label>
+              <select class="select" id="s-score">
+                <option value="70">70+ (More clips)</option>
+                <option value="75" selected>75+ (Balanced)</option>
+                <option value="85">85+ (Only best)</option>
+              </select>
+            </div>
+
+            <button class="btn btn-primary" type="submit" style="height: 38px;">Start Monitoring</button>
           </form>
         </div>
 
-        <div id="streamers-grid" class="cards-grid"></div>
+        <div id="streamers-grid" class="streamers-grid"></div>
       </section>
 
-      <!-- CLIP LIBRARY VIEW -->
+      <!-- ── VIEW 2: CLIP LIBRARY ── -->
       <section id="view-library" class="hidden">
-        <div class="header-bar" style="margin-bottom: 14px;">
+        <div class="page-head" style="margin-bottom: 14px;">
           <div>
-            <h1>Clip Library <span class="badge badge-score" id="lib-count" style="vertical-align: middle; margin-left: 6px;">0</span></h1>
-            <div class="subtext">Standout moments cut and subtitled in real time from live streams.</div>
+            <h1 class="page-title">
+              Clip Library
+              <span class="mono" id="lib-count" style="font-size:0.85rem;color:var(--accent-bright);background:var(--accent-soft);padding:3px 10px;border-radius:99px;vertical-align:middle;margin-left:8px;">0</span>
+            </h1>
+            <p class="page-sub">Inspect rendered 9:16 vertical cuts, virality breakdowns, transcripts, and YouTube upload status.</p>
           </div>
-          <div class="toolbar">
-            <select class="input" id="lib-scope" style="width: auto; padding: 7px 10px;" onchange="loadLibrary()">
+          <div style="display:flex;gap:6px;">
+            <button class="btn btn-sm" id="btn-grid-mode" onclick="setLibMode('grid')" title="Grid View">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+              Grid
+            </button>
+            <button class="btn btn-sm btn-ghost" id="btn-list-mode" onclick="setLibMode('list')" title="List View">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>
+              List
+            </button>
+          </div>
+        </div>
+
+        <div class="filter-ribbon" style="margin-bottom: 18px;">
+          <div class="filter-chip">
+            <span>Scope</span>
+            <select id="lib-scope" onchange="loadLibrary()">
               <option value="mine">My Clips</option>
               <option value="all">All Local Clips</option>
             </select>
-            <select class="input" id="lib-streamer" style="width: auto; padding: 7px 10px;" onchange="renderLibrary()">
+          </div>
+          <div class="filter-chip">
+            <span>Streamer</span>
+            <select id="lib-streamer" onchange="renderLibrary()">
               <option value="all">All Streamers</option>
             </select>
-            <select class="input" id="lib-sort" style="width: auto; padding: 7px 10px;" onchange="renderLibrary()">
-              <option value="score-desc">🔥 Higher Score (100 → 0)</option>
-              <option value="score-asc">📉 Lower Score (0 → 100)</option>
-              <option value="newest">🕒 Newest First</option>
-              <option value="oldest">⏳ Oldest First</option>
-            </select>
-            <select class="input" id="lib-min-score" style="width: auto; padding: 7px 10px;" onchange="renderLibrary()">
-              <option value="all">All Scores</option>
-              <option value="95">⚡ 95+ (Instant Viral)</option>
-              <option value="90">🎯 90+ (Ultra High)</option>
-              <option value="80">✨ 80+ (High Score)</option>
-              <option value="70">📊 70+ (Standard)</option>
-            </select>
-            <input class="input" id="lib-search" placeholder="Search clips..." style="width: min(170px, 100%); padding: 7px 10px;" oninput="renderLibrary()" />
-            <button class="btn btn-sm hidden" id="lib-reset-btn" onclick="resetLibraryFilters()">Reset</button>
-            <button class="btn btn-sm" onclick="loadLibrary()">Refresh</button>
           </div>
+          <div class="filter-chip">
+            <span>Sort</span>
+            <select id="lib-sort" onchange="renderLibrary()">
+              <option value="score-desc">Higher Score (100 → 0)</option>
+              <option value="score-asc">Lower Score (0 → 100)</option>
+              <option value="newest">Newest First</option>
+              <option value="oldest">Oldest First</option>
+            </select>
+          </div>
+          <div class="filter-chip">
+            <span>Min Score</span>
+            <select id="lib-min-score" onchange="renderLibrary()">
+              <option value="all">All Scores</option>
+              <option value="95">95+ Instant Viral</option>
+              <option value="90">90+ Ultra High</option>
+              <option value="80">80+ High Score</option>
+              <option value="70">70+ Standard</option>
+            </select>
+          </div>
+
+          <div class="search-wrap">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input class="input" id="lib-search" placeholder="Search hook title or streamer..." oninput="renderLibrary()" />
+          </div>
+
+          <button class="btn btn-sm hidden" id="lib-reset-btn" onclick="resetLibraryFilters()">Reset</button>
+          <button class="btn btn-sm" onclick="loadLibrary()">Refresh</button>
         </div>
 
-        <div id="library-grid" class="cards-grid"></div>
+        <div id="library-grid" class="clips-grid"></div>
       </section>
 
-      <!-- SETTINGS VIEW -->
+      <!-- ── VIEW 3: SETTINGS ── -->
       <section id="view-settings" class="hidden">
-        <div class="header-bar" style="margin-bottom: 14px;">
+        <div class="page-head" style="margin-bottom: 18px;">
           <div>
-            <h1>Settings</h1>
-            <div class="subtext">Account, local data persistence, and session controls.</div>
+            <h1 class="page-title">Settings</h1>
+            <p class="page-sub">Account session, worker telemetry, and active YouTube publishing guardrails.</p>
           </div>
         </div>
 
-        <div class="cards-grid">
-          <div class="card">
-            <div class="card-title">Account</div>
-            <div class="subtext" id="settings-account-info"></div>
-            <div class="card-actions">
-              <button class="btn btn-danger" onclick="logout()">Log Out</button>
+        <div class="settings-grid">
+          <div class="studio-panel" style="display:flex;flex-direction:column;gap:14px;">
+            <div style="display:flex;align-items:center;gap:12px;">
+              <div class="avatar-ring" id="settings-avatar" style="width:44px;height:44px;font-size:1rem;">U</div>
+              <div style="min-width:0;">
+                <div id="settings-name" style="font-family:var(--font-display);font-weight:700;font-size:var(--fs-h2);"></div>
+                <div id="settings-email" style="font-size:var(--fs-xs);color:var(--text-secondary);"></div>
+              </div>
+            </div>
+            <div class="rule-list">
+              <div class="rule-row"><span>Authentication</span><b>Local PostgreSQL Session</b></div>
+              <div class="rule-row"><span>Account Persistence</span><b>Per-User Channels &amp; Clips</b></div>
+            </div>
+            <div style="margin-top:auto;padding-top:6px;">
+              <button class="btn btn-danger" onclick="logout()">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                Log Out
+              </button>
             </div>
           </div>
 
-          <div class="card">
-            <div class="card-title">Local Streamers</div>
-            <div class="subtext">
-              Import any existing local streamers from this machine that aren't linked to a Live Clipper account yet.
+          <div class="studio-panel" style="display:flex;flex-direction:column;gap:14px;">
+            <div>
+              <div style="font-family:var(--font-display);font-weight:700;font-size:var(--fs-h2);">Channel Migration</div>
+              <p class="page-sub">Claim any unassigned local channels &amp; clips stored in this PostgreSQL database into your account.</p>
             </div>
-            <div class="card-actions">
-              <button class="btn" onclick="claimExisting()">Import Existing Streamers</button>
+            <div style="margin-top:auto;">
+              <button class="btn btn-primary" onclick="claimExisting()">Import Existing Streamers</button>
+            </div>
+          </div>
+
+          <div class="studio-panel" style="display:flex;flex-direction:column;gap:12px;">
+            <div style="font-family:var(--font-display);font-weight:700;font-size:var(--fs-h2);">Worker Health (3 Workers)</div>
+            <div class="rule-list" id="settings-workers-list">
+              <div class="rule-row"><span>Worker 1 — Live Clipper</span><b id="st-w1">Checking...</b></div>
+              <div class="rule-row"><span>Worker 2 — YouTube Auto-Uploader</span><b id="st-w2">Checking...</b></div>
+              <div class="rule-row"><span>Worker 3 — Auth &amp; Studio UI</span><b id="st-w3">Running</b></div>
+            </div>
+          </div>
+
+          <div class="studio-panel" style="display:flex;flex-direction:column;gap:12px;">
+            <div style="font-family:var(--font-display);font-weight:700;font-size:var(--fs-h2);">Active Production Guardrails</div>
+            <div class="rule-list">
+              <div class="rule-row"><span>Upload Windows (EST)</span><b>05:30, 13:00, 22:00 (2/slot, 35m gap)</b></div>
+              <div class="rule-row"><span>Description Policy</span><b>Clean Attribution, Zero # Hashtags</b></div>
+              <div class="rule-row"><span>Drafts &amp; Retention</span><b>Zero Drafts &bull; 10 GB / 48h Ceiling</b></div>
+              <div class="rule-row"><span>Clip Length Window</span><b>30.0s – 175.0s (Frame-0 Hook)</b></div>
             </div>
           </div>
         </div>
@@ -648,27 +1618,66 @@
     </main>
   </div>
 
-  <!-- VIDEO MODAL -->
+  <!-- ══════════════════════════════════════════════════
+       CLIP INSPECTOR MODAL
+       ══════════════════════════════════════════════════ -->
   <div id="video-modal" class="modal-backdrop" onclick="if(event.target===this) closeModal()">
-    <div class="modal-box">
-      <div class="card-head">
-        <div class="card-title" id="modal-title">Clip Preview</div>
-        <button class="btn btn-sm" onclick="closeModal()">Close</button>
+    <div class="inspector">
+      <div class="inspector-stage">
+        <video id="modal-video" controls playsinline></video>
       </div>
-      <video id="modal-video" controls playsinline></video>
-      <div class="subtext" id="modal-meta"></div>
+      <div class="inspector-detail">
+        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;">
+          <div>
+            <div style="font-size:var(--fs-xs);color:var(--accent-bright);font-weight:600;text-transform:uppercase;letter-spacing:0.05em;" id="modal-streamer"></div>
+            <h2 id="modal-title" style="font-family:var(--font-display);font-size:var(--fs-h1);line-height:1.22;margin-top:4px;">Clip Inspector</h2>
+          </div>
+          <button class="btn btn-sm" onclick="closeModal()">Close</button>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;" id="modal-badges"></div>
+
+        <div class="detail-block" id="modal-reasoning-box">
+          <h4>AI Virality Analysis</h4>
+          <div id="modal-reasoning"></div>
+        </div>
+
+        <div class="detail-block" id="modal-transcript-box">
+          <h4>Whisper Transcript Excerpt</h4>
+          <div id="modal-transcript" style="max-height:140px;overflow-y:auto;"></div>
+        </div>
+
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;" id="modal-actions"></div>
+      </div>
     </div>
   </div>
+
+  <div id="toast" class="toast"></div>
 
   <script>
     let authMode = "login";
     let currentUser = null;
     let libraryCache = [];
+    let streamersCache = [];
+    let libMode = "grid";
+
+    const ICONS = {
+      youtube: `<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>`,
+      twitch: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M4 2L2 6v14h5v3l3-3h4l6-6V2H4zm15 11l-3 3h-5l-3 3v-3H5V4h14v9zM15 7h2v5h-2V7zm-5 0h2v5h-2V7z"/></svg>`,
+      kick: `<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M4 3h5v6l5-6h6l-6.5 8L20 21h-6l-5-6.5V21H4V3z"/></svg>`,
+    };
 
     function esc(str) {
       return String(str ?? "").replace(/[&<>"']/g, s => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       }[s]));
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      setTimeout(() => t.classList.remove("show"), 2600);
     }
 
     async function api(url, opts = {}) {
@@ -681,12 +1690,22 @@
       return data;
     }
 
+    function togglePw() {
+      const inp = document.getElementById("auth-password");
+      inp.type = inp.type === "password" ? "text" : "password";
+    }
+
     function switchAuthTab(mode) {
       authMode = mode;
-      document.getElementById("tab-login").classList.toggle("active", mode === "login");
-      document.getElementById("tab-register").classList.toggle("active", mode === "register");
-      document.getElementById("name-field").classList.toggle("hidden", mode === "login");
-      document.getElementById("auth-submit-btn").textContent = mode === "login" ? "Log In" : "Create Account";
+      const isLogin = mode === "login";
+      document.getElementById("tab-login").classList.toggle("active", isLogin);
+      document.getElementById("tab-register").classList.toggle("active", !isLogin);
+      document.getElementById("name-field").classList.toggle("hidden", isLogin);
+      document.getElementById("auth-heading").textContent = isLogin ? "Welcome back" : "Create your studio account";
+      document.getElementById("auth-subheading").textContent = isLogin
+        ? "Sign in to open your Live Clipper workspace"
+        : "Your tracked channels stay synced locally in PostgreSQL";
+      document.getElementById("auth-submit-btn").textContent = isLogin ? "Sign In to Studio" : "Create Account";
       document.getElementById("auth-error").style.display = "none";
     }
 
@@ -721,28 +1740,87 @@
       currentUser = user;
       document.getElementById("auth-screen").classList.add("hidden");
       document.getElementById("app-shell").classList.remove("hidden");
+      const initial = (user.name || user.email || "U")[0].toUpperCase();
       document.getElementById("user-name").textContent = user.name;
       document.getElementById("user-email").textContent = user.email;
-      document.getElementById("user-avatar").textContent = (user.name || user.email || "U")[0].toUpperCase();
-      document.getElementById("settings-account-info").textContent = `Signed in as ${user.name} (${user.email})`;
+      document.getElementById("user-avatar").textContent = initial;
+      document.getElementById("settings-avatar").textContent = initial;
+      document.getElementById("settings-name").textContent = user.name;
+      document.getElementById("settings-email").textContent = user.email;
       switchView("live");
     }
 
     function toggleSidebar() {
-      document.getElementById("sidebar").classList.toggle("collapsed");
+      document.getElementById("rail").classList.toggle("collapsed");
     }
 
     function toggleAddPanel() {
       document.getElementById("add-panel").classList.toggle("hidden");
     }
 
+    function pickPlatform(p) {
+      document.getElementById("s-platform").value = p;
+      document.querySelectorAll(".plat-pill").forEach(el => el.classList.toggle("active", el.dataset.p === p));
+      const placeholders = { youtube: "@IShowSpeed", twitch: "zackrawrr or xqc", kick: "kick.com/xqc" };
+      document.getElementById("s-identifier").placeholder = placeholders[p] || "@handle";
+    }
+
+    function pickFormat(fmt) {
+      document.getElementById("s-format").value = fmt;
+      document.querySelectorAll(".format-opt").forEach(el => el.classList.toggle("active", el.dataset.fmt === fmt));
+    }
+
     function switchView(view) {
       ["live", "library", "settings"].forEach(v => {
         document.getElementById(`view-${v}`).classList.toggle("hidden", v !== view);
-        document.querySelector(`.nav-btn[data-view="${v}"]`).classList.toggle("active", v === view);
+        document.querySelector(`.nav-item[data-view="${v}"]`).classList.toggle("active", v === view);
       });
+      loadSystemStatus();
       if (view === "live") loadStreamers();
       if (view === "library") loadLibrary();
+    }
+
+    function refreshAll() {
+      loadSystemStatus();
+      loadStreamers();
+    }
+
+    async function loadSystemStatus() {
+      try {
+        const st = await api("/api/system/status");
+        document.getElementById("nav-clip-count").textContent = st.total_clips;
+        document.getElementById("kpi-clips").textContent = st.total_clips;
+        document.getElementById("kpi-clips-sub").textContent = `${st.uploaded_clips} published to YouTube`;
+
+        const activeCount = Object.values(st.workers || {}).filter(Boolean).length;
+        const wLabel = document.getElementById("rail-workers-label");
+        wLabel.innerHTML = `<span class="pulse-dot ${activeCount === 3 ? "" : "amber"}"></span> ${activeCount}/3 Workers`;
+
+        document.getElementById("st-w1").textContent = st.workers.live_stream_worker ? "Running" : "Stopped";
+        document.getElementById("st-w1").style.color = st.workers.live_stream_worker ? "#6ee7b7" : "#fbbf24";
+        document.getElementById("st-w2").textContent = st.workers.youtube_upload_worker ? "Running" : "Stopped";
+        document.getElementById("st-w2").style.color = st.workers.youtube_upload_worker ? "#6ee7b7" : "#fbbf24";
+        document.getElementById("st-w3").textContent = "Running";
+        document.getElementById("st-w3").style.color = "#6ee7b7";
+
+        if (st.active_slot) {
+          document.getElementById("kpi-slot").textContent = "LIVE WINDOW";
+          document.getElementById("kpi-slot-sub").textContent = `${st.active_slot} (${st.slot_minutes}m left)`;
+          document.getElementById("rail-est-slot").textContent = `${st.est_time} • Slot Open`;
+        } else {
+          const hrs = Math.floor(st.slot_minutes / 60);
+          const mins = st.slot_minutes % 60;
+          document.getElementById("kpi-slot").textContent = hrs ? `${hrs}h ${mins}m` : `${mins}m`;
+          document.getElementById("kpi-slot-sub").textContent = `Next: ${st.next_slot}`;
+          document.getElementById("rail-est-slot").textContent = st.est_time;
+        }
+
+        const pct = Math.min(100, Math.round((st.storage_gb / st.storage_limit_gb) * 100));
+        document.getElementById("kpi-storage").textContent = `${st.storage_gb.toFixed(2)} GB`;
+        document.getElementById("kpi-storage-bar").style.width = `${pct}%`;
+      } catch {
+        // Silent background telemetry
+      }
     }
 
     function openStreamerClips(name) {
@@ -754,51 +1832,82 @@
           sel.value = key;
           renderLibrary();
         }
-      }, 250);
+      }, 260);
     }
 
     async function loadStreamers() {
       const grid = document.getElementById("streamers-grid");
-      grid.innerHTML = `<div class="subtext">Loading streamers...</div>`;
+      if (!streamersCache.length) {
+        grid.innerHTML = `<div class="studio-panel" style="color:var(--text-muted);">Loading channels...</div>`;
+      }
       const { streamers } = await api("/api/streamers");
+      streamersCache = streamers;
+
+      const activeN = streamers.filter(s => s.is_active).length;
+      const liveN = streamers.filter(s => s.is_live).length;
+      document.getElementById("nav-streamer-count").textContent = streamers.length;
+      document.getElementById("kpi-channels").textContent = streamers.length;
+      document.getElementById("kpi-channels-sub").textContent = `${liveN} live • ${activeN} active • ${streamers.length - activeN} paused`;
+      document.getElementById("kpi-live-dot").style.display = liveN > 0 ? "inline-block" : "none";
+
       if (!streamers.length) {
         grid.innerHTML = `
-          <div class="panel" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
-            <div class="subtext">No streamers in this account yet. Click <b>+ Add Streamer</b> or import existing local streamers.</div>
-            <button class="btn btn-primary btn-sm" onclick="claimExisting()">Import Existing Streamers</button>
+          <div class="studio-panel" style="grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;">
+            <div>
+              <div style="font-family:var(--font-display);font-weight:700;">No channels monitored yet</div>
+              <div class="page-sub">Click <b>Watch Channel</b> above or import existing channels stored on this machine.</div>
+            </div>
+            <button class="btn btn-primary" onclick="claimExisting()">Import Existing Streamers</button>
           </div>`;
         return;
       }
-      grid.innerHTML = streamers.map(s => `
-        <div class="card" style="cursor:pointer;" onclick="openStreamerClips('${esc(s.name)}')">
-          <div class="card-head">
-            <div>
-              <div class="card-title">${esc(s.name)}</div>
-              <div class="subtext">${esc(s.platform)} • ${esc(s.channel_handle || "")}</div>
+
+      grid.innerHTML = streamers.map(s => {
+        const plat = (s.platform || "youtube").toLowerCase();
+        return `
+        <div class="s-card ${s.is_live ? "is-live" : ""}" onclick="openStreamerClips('${esc(s.name)}')">
+          <div class="s-head">
+            <div class="s-identity">
+              <div class="plat-avatar ${esc(plat)}">${ICONS[plat] || ICONS.youtube}</div>
+              <div style="min-width:0;">
+                <div class="s-name">${esc(s.name)}</div>
+                <div class="s-handle">${esc(s.channel_handle || plat)}</div>
+              </div>
             </div>
-            <span class="badge ${s.is_live ? "badge-live" : "badge-off"}">
-              ${s.is_live ? "● LIVE" : "Offline"}
+            <span class="status-badge ${s.is_live ? "live" : "offline"}">
+              ${s.is_live ? `<span class="pulse-dot"></span> ON AIR` : "Offline"}
             </span>
           </div>
-          ${s.is_live && s.current_stream_title ? `<div class="subtext" style="background:var(--bg);padding:6px 8px;border-radius:8px;border:1px solid var(--border);"><b style="color:var(--green);">Streaming:</b> ${esc(s.current_stream_title)}</div>` : ""}
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;background:var(--bg);padding:6px 8px;border-radius:8px;border:1px solid var(--border);">
-            <span class="subtext">Format:</span>
-            <div style="display:flex;gap:4px;">
-              <button type="button" class="btn btn-sm ${s.clip_format === "40_60" ? "btn-primary" : ""}" onclick="event.stopPropagation(); changeFormat('${esc(s.id)}', '40_60')">40/60 Split</button>
-              <button type="button" class="btn btn-sm ${s.clip_format === "crop" ? "btn-primary" : ""}" onclick="event.stopPropagation(); changeFormat('${esc(s.id)}', 'crop')">Top-Down Blur</button>
+
+          ${s.is_live && s.current_stream_title
+            ? `<div class="live-ticker"><b>Live:</b> ${esc(s.current_stream_title)}</div>`
+            : ""}
+
+          <div class="fmt-bar" onclick="event.stopPropagation()">
+            <span style="font-size:0.7rem;color:var(--text-muted);font-weight:500;">Layout</span>
+            <div class="fmt-pills">
+              <button type="button" class="fmt-pill ${s.clip_format === "40_60" ? "active" : ""}" onclick="changeFormat('${esc(s.id)}', '40_60')">40/60 Split</button>
+              <button type="button" class="fmt-pill ${s.clip_format === "crop" ? "active" : ""}" onclick="changeFormat('${esc(s.id)}', 'crop')">Top-Down Blur</button>
             </div>
           </div>
-          <div class="subtext">
-            Clips: <b>${s.clip_count || 0}</b> • Buffer: <b>${s.buffer_minutes || 20}m</b> • Min Score: <b>${s.min_virality_score}</b>
+
+          <div class="s-metrics tabular">
+            <span>Clips: <b>${s.clip_count || 0}</b></span>
+            <span>Buffer: <b>${s.buffer_minutes || 20}m</b></span>
+            <span>Min Score: <b>${s.min_virality_score}</b></span>
           </div>
-          <div class="card-actions">
-            <button type="button" class="btn btn-sm" onclick="event.stopPropagation(); toggleStreamer('${esc(s.id)}', ${!s.is_active})">
+
+          <div class="s-actions" onclick="event.stopPropagation()">
+            <button type="button" class="btn btn-sm ${s.is_active ? "btn-mint" : ""}" onclick="toggleStreamer('${esc(s.id)}', ${!s.is_active})">
               ${s.is_active ? "● Active" : "⏸ Paused"}
             </button>
-            <button type="button" class="btn btn-sm btn-danger" style="margin-left: auto;" onclick="event.stopPropagation(); deleteStreamer('${esc(s.id)}', '${esc(s.name)}')">Delete</button>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="openStreamerClips('${esc(s.name)}')">View Clips →</button>
+            <button type="button" class="btn btn-sm btn-danger btn-icon" style="margin-left:auto;" onclick="deleteStreamer('${esc(s.id)}', '${esc(s.name)}')" title="Delete Channel">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+            </button>
           </div>
-        </div>
-      `).join("");
+        </div>`;
+      }).join("");
     }
 
     async function addStreamer(e) {
@@ -815,40 +1924,69 @@
         }),
       });
       e.target.reset();
+      pickPlatform("youtube");
+      pickFormat("40_60");
       document.getElementById("add-panel").classList.add("hidden");
+      showToast("Channel added to monitoring roster");
       loadStreamers();
     }
 
     async function toggleStreamer(id, isActive) {
       await api(`/api/streamers/${id}/toggle`, { method: "PATCH", body: JSON.stringify({ is_active: isActive }) });
+      showToast(isActive ? "Monitoring resumed" : "Channel paused");
       loadStreamers();
     }
 
     async function changeFormat(id, clipFormat) {
       await api(`/api/streamers/${id}/format`, { method: "PATCH", body: JSON.stringify({ clip_format: clipFormat }) });
+      showToast(`Layout set to ${clipFormat === "40_60" ? "40/60 Split" : "Top-Down Blur"}`);
       loadStreamers();
     }
 
     async function deleteStreamer(id, name) {
-      if (!confirm(`Delete ${name} and its local clips?`)) return;
+      if (!confirm(`Delete ${name} and all local clips associated with it?`)) return;
       await api(`/api/streamers/${id}`, { method: "DELETE" });
+      showToast(`Deleted ${name}`);
       loadStreamers();
     }
 
     async function claimExisting() {
       const res = await api("/api/streamers/claim-existing", { method: "POST" });
-      alert(`Imported ${res.claimed_streamers} streamer(s) and ${res.claimed_tasks} session(s) into your account.`);
+      showToast(`Imported ${res.claimed_streamers} channel(s) & ${res.claimed_tasks} session(s)`);
       switchView("live");
+    }
+
+    function setLibMode(mode) {
+      libMode = mode;
+      document.getElementById("library-grid").classList.toggle("list-mode", mode === "list");
+      document.getElementById("btn-grid-mode").classList.toggle("btn-ghost", mode !== "grid");
+      document.getElementById("btn-list-mode").classList.toggle("btn-ghost", mode !== "list");
+    }
+
+    function scoreRingSvg(score) {
+      const s = Math.max(0, Math.min(100, Number(score || 0)));
+      const r = 16;
+      const circ = 2 * Math.PI * r;
+      const offset = circ - (s / 100) * circ;
+      const color = s >= 95 ? "#f59e0b" : s >= 85 ? "#9b82ff" : "#10b981";
+      return `
+        <div class="score-ring" style="color:${color};">
+          <svg width="40" height="40" viewBox="0 0 40 40">
+            <circle cx="20" cy="20" r="${r}" stroke="rgba(255,255,255,0.12)" stroke-width="3" fill="none"/>
+            <circle cx="20" cy="20" r="${r}" stroke="${color}" stroke-width="3" stroke-linecap="round"
+              fill="none" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}"/>
+          </svg>
+          <span>${s}</span>
+        </div>`;
     }
 
     async function loadLibrary() {
       const scope = document.getElementById("lib-scope").value;
       const grid = document.getElementById("library-grid");
-      grid.innerHTML = `<div class="subtext">Loading Clip Library...</div>`;
+      grid.innerHTML = `<div class="studio-panel" style="grid-column:1/-1;color:var(--text-muted);">Loading Clip Library...</div>`;
       const { clips } = await api(`/api/library?scope=${scope}&limit=250`);
       libraryCache = clips;
 
-      // Populate Streamer filter with counts
       const sel = document.getElementById("lib-streamer");
       const prev = sel.value;
       const counts = {};
@@ -896,41 +2034,71 @@
         return 0;
       });
 
-      document.getElementById("lib-count").textContent = `${items.length}`;
+      document.getElementById("lib-count").textContent = items.length;
 
       if (!items.length) {
-        grid.innerHTML = `<div class="panel subtext">No clips match your current filters. Try adjusting filters or switching to <b>All Local Clips</b>.</div>`;
+        grid.innerHTML = `<div class="studio-panel" style="grid-column:1/-1;color:var(--text-secondary);">No clips match your current filters. Try adjusting score/sort filters or switching Scope to <b>All Local Clips</b>.</div>`;
         return;
       }
+
       grid.innerHTML = items.map(c => `
-        <div class="card">
-          <div class="thumb-wrap" onclick="${c.video_url ? `openModal('${esc(c.id)}')` : ""}">
-            ${c.thumb_url ? `<img src="${esc(c.thumb_url)}" loading="lazy" alt="" />` : `<span class="subtext">${c.video_url ? "Ready to play" : "Pruned / Uploaded"}</span>`}
-            ${c.video_url ? `<span class="play-pill">▶ ${c.duration}s</span>` : `<span class="play-pill">${c.duration}s</span>`}
+        <div class="c-card">
+          <div class="poster" onclick="${c.video_url ? `openModal('${esc(c.id)}')` : ""}">
+            ${c.thumb_url
+              ? `<img src="${esc(c.thumb_url)}" loading="lazy" alt="" />`
+              : `<div style="height:100%;display:grid;place-items:center;color:var(--text-muted);font-size:var(--fs-xs);">${c.video_url ? "Ready for Preview" : "Pruned Post-Upload"}</div>`}
+            <div class="poster-scrim"></div>
+            <div class="poster-top">
+              <span class="streamer-tag">${esc(c.streamer)}</span>
+              ${scoreRingSvg(c.virality_score)}
+            </div>
+            ${c.video_url ? `
+              <div class="play-medallion">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>
+              </div>` : ""}
+            <div class="poster-bottom">
+              <span class="dur-pill">${c.duration}s</span>
+              <span class="yt-pill ${c.uploaded ? "pub" : "loc"}">${c.uploaded ? "Published" : "Local"}</span>
+            </div>
           </div>
-          <div class="card-head">
-            <div class="card-title" style="font-size: var(--fs-body);">${esc(c.title)}</div>
-            <span class="badge badge-score" style="${c.virality_score >= 95 ? "background: linear-gradient(90deg, #f59e0b, #eab308); color: #000; font-weight: 700;" : ""}">${c.virality_score >= 95 ? "🔥 " + c.virality_score : c.virality_score}</span>
-          </div>
-          <div class="subtext">
-            ${esc(c.streamer)} ${c.uploaded ? "• ✅ YouTube" : "• Local"}
-          </div>
-          <div class="card-actions">
-            ${c.video_url ? `<button class="btn btn-sm btn-primary" onclick="openModal('${esc(c.id)}')">Play</button>` : ""}
-            ${c.video_url ? `<a class="btn btn-sm" href="${esc(c.video_url)}" download style="text-decoration:none;">Download</a>` : ""}
-            ${c.youtube_url ? `<a class="btn btn-sm" href="${esc(c.youtube_url)}" target="_blank" rel="noreferrer" style="text-decoration:none;">YouTube ↗</a>` : ""}
+
+          <div class="c-body">
+            <div class="c-title">${esc(c.title)}</div>
+            <div class="c-meta tabular">
+              <span>${c.clip_format === "crop" ? "Top-Down Blur" : "40/60 Split"}</span>
+              ${c.created_at ? `<span>&bull; ${new Date(c.created_at).toLocaleDateString()}</span>` : ""}
+            </div>
+            <div class="c-actions">
+              ${c.video_url ? `<button class="btn btn-sm btn-primary" onclick="openModal('${esc(c.id)}')">Inspect</button>` : ""}
+              ${c.video_url ? `<a class="btn btn-sm" href="${esc(c.video_url)}" download>Download</a>` : ""}
+              ${c.youtube_url ? `<a class="btn btn-sm btn-mint" href="${esc(c.youtube_url)}" target="_blank" rel="noreferrer">YouTube ↗</a>` : ""}
+            </div>
           </div>
         </div>
       `).join("");
     }
 
     function openModal(clipId) {
-      const clip = libraryCache.find(c => c.id === clipId);
-      if (!clip || !clip.video_url) return;
-      document.getElementById("modal-title").textContent = clip.title;
-      document.getElementById("modal-meta").textContent = `${clip.streamer} • Score ${clip.virality_score} • ${clip.duration}s`;
+      const c = libraryCache.find(x => x.id === clipId);
+      if (!c || !c.video_url) return;
+      document.getElementById("modal-streamer").textContent = `${c.streamer} • ${c.clip_format === "crop" ? "Top-Down Blur" : "40/60 Split"}`;
+      document.getElementById("modal-title").textContent = c.title;
+      document.getElementById("modal-badges").innerHTML = `
+        <span class="status-badge live">Virality ${c.virality_score}</span>
+        ${c.hook_score ? `<span class="status-badge offline">Hook ${c.hook_score}/25</span>` : ""}
+        <span class="status-badge offline">${c.duration}s</span>
+        <span class="status-badge ${c.uploaded ? "live" : "offline"}">${c.uploaded ? "Published on YouTube" : "Local Ready"}</span>
+      `;
+      document.getElementById("modal-reasoning").textContent = c.reasoning || "Scored via hybrid AI & optical-flow sensory pipeline.";
+      document.getElementById("modal-transcript").textContent = c.text || "No transcript stored for this clip.";
+
+      document.getElementById("modal-actions").innerHTML = `
+        <a class="btn btn-primary" href="${esc(c.video_url)}" download>Download MP4</a>
+        ${c.youtube_url ? `<a class="btn btn-mint" href="${esc(c.youtube_url)}" target="_blank" rel="noreferrer">Open Short ↗</a>` : ""}
+      `;
+
       const vid = document.getElementById("modal-video");
-      vid.src = clip.video_url;
+      vid.src = c.video_url;
       document.getElementById("video-modal").classList.add("open");
       vid.play().catch(() => {});
     }

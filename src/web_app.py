@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import subprocess
+from datetime import datetime, time as dtime, timedelta
 from pathlib import Path
 from typing import Any, Dict, Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse
@@ -251,7 +254,7 @@ async def get_library(
     res = await db.execute(
         text(f"""
             SELECT c.id, c.task_id, c.filename, c.file_path, c.duration,
-                   c.hook_title, c.virality_score, c.reasoning, c.workflow_meta, c.created_at
+                   c.hook_title, c.virality_score, c.hook_score, c.reasoning, c.text, c.workflow_meta, c.created_at
             FROM generated_clips c
             LEFT JOIN tasks t ON t.id = c.task_id
             {where_sql}
@@ -274,7 +277,12 @@ async def get_library(
                 "task_id": r.task_id,
                 "title": r.hook_title or r.filename or "Untitled Clip",
                 "streamer": meta.get("streamer") or "unknown",
+                "platform": meta.get("platform") or "",
+                "clip_format": meta.get("clip_format") or "40_60",
                 "virality_score": r.virality_score or 0,
+                "hook_score": r.hook_score or 0,
+                "reasoning": r.reasoning or "",
+                "text": r.text or "",
                 "duration": round(float(r.duration or 0), 1),
                 "uploaded": str(meta.get("uploaded", "")).lower() == "true",
                 "youtube_url": meta.get("youtube_url"),
@@ -285,6 +293,82 @@ async def get_library(
             }
         )
     return {"clips": clips}
+
+
+@app.get("/api/system/status")
+async def get_system_status(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    await require_current_user(request, db)
+
+    est = ZoneInfo("America/New_York")
+    now_est = datetime.now(est)
+    slots = [
+        ("Slot 1 (Early Morning)", dtime(5, 30), dtime(7, 0)),
+        ("Slot 2 (Midday Lunch)", dtime(13, 0), dtime(14, 30)),
+        ("Slot 3 (Prime Night)", dtime(22, 0), dtime(23, 30)),
+    ]
+    active_slot = None
+    next_slot_label = ""
+    next_slot_mins = 0
+    for name, s_t, e_t in slots:
+        sdt = datetime.combine(now_est.date(), s_t, tzinfo=est)
+        edt = datetime.combine(now_est.date(), e_t, tzinfo=est)
+        if sdt <= now_est <= edt:
+            active_slot = name
+            next_slot_mins = max(0, int((edt - now_est).total_seconds() // 60))
+            break
+    if not active_slot:
+        upcoming = []
+        for name, s_t, _ in slots:
+            sdt = datetime.combine(now_est.date(), s_t, tzinfo=est)
+            if sdt > now_est:
+                upcoming.append((sdt, name))
+        if not upcoming:
+            sdt = datetime.combine(now_est.date() + timedelta(days=1), slots[0][1], tzinfo=est)
+            upcoming.append((sdt, slots[0][0]))
+        next_dt, next_slot_label = upcoming[0]
+        next_slot_mins = max(0, int((next_dt - now_est).total_seconds() // 60))
+
+    res = await db.execute(
+        text("SELECT COUNT(*), COUNT(*) FILTER (WHERE workflow_meta->>'uploaded' = 'true') FROM generated_clips")
+    )
+    row = res.fetchone()
+    total_clips = int(row[0] or 0)
+    uploaded_clips = int(row[1] or 0)
+
+    root_dir = Path(__file__).resolve().parent.parent
+    media_bytes = 0
+    for sub in ("clips", "uploads/live_buffers"):
+        d = root_dir / sub
+        if d.exists():
+            for f in d.rglob("*"):
+                if f.is_file():
+                    try:
+                        media_bytes += f.stat().st_size
+                    except Exception:
+                        pass
+
+    workers = {"live_stream_worker": False, "youtube_upload_worker": False, "web_app": True}
+    try:
+        ps = subprocess.run(["ps", "-ef"], capture_output=True, text=True)
+        workers["live_stream_worker"] = "src.workers.live_stream_worker" in ps.stdout
+        workers["youtube_upload_worker"] = "src.workers.youtube_upload_worker" in ps.stdout
+    except Exception:
+        pass
+
+    return {
+        "total_clips": total_clips,
+        "uploaded_clips": uploaded_clips,
+        "storage_gb": round(media_bytes / (1024 ** 3), 2),
+        "storage_limit_gb": 10.0,
+        "est_time": now_est.strftime("%I:%M %p EST"),
+        "active_slot": active_slot,
+        "next_slot": next_slot_label,
+        "slot_minutes": next_slot_mins,
+        "workers": workers,
+    }
 
 
 @app.get("/api/clips/{clip_id}/video")
