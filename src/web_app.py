@@ -300,7 +300,7 @@ async def get_system_status(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> Dict[str, Any]:
-    await require_current_user(request, db)
+    user = await require_current_user(request, db)
 
     est = ZoneInfo("America/New_York")
     now_est = datetime.now(est)
@@ -331,8 +331,16 @@ async def get_system_status(
         next_dt, next_slot_label = upcoming[0]
         next_slot_mins = max(0, int((next_dt - now_est).total_seconds() // 60))
 
+    # Scope clip stats & disk usage strictly to the logged-in user
     res = await db.execute(
-        text("SELECT COUNT(*), COUNT(*) FILTER (WHERE workflow_meta->>'uploaded' = 'true') FROM generated_clips")
+        text("""
+            SELECT COUNT(c.id),
+                   COUNT(c.id) FILTER (WHERE c.workflow_meta->>'uploaded' = 'true')
+            FROM generated_clips c
+            JOIN tasks t ON t.id = c.task_id
+            WHERE t.user_id = :uid
+        """),
+        {"uid": user["id"]},
     )
     row = res.fetchone()
     total_clips = int(row[0] or 0)
@@ -340,21 +348,59 @@ async def get_system_status(
 
     root_dir = Path(__file__).resolve().parent.parent
     media_bytes = 0
-    for sub in ("clips", "uploads/live_buffers"):
-        d = root_dir / sub
-        if d.exists():
-            for f in d.rglob("*"):
+
+    clip_paths_res = await db.execute(
+        text("""
+            SELECT c.file_path, c.workflow_meta->>'thumbnail_path' AS thumb_path
+            FROM generated_clips c
+            JOIN tasks t ON t.id = c.task_id
+            WHERE t.user_id = :uid
+        """),
+        {"uid": user["id"]},
+    )
+    for cp in clip_paths_res.fetchall():
+        for raw_p in (cp[0], cp[1]):
+            if raw_p:
+                p = Path(raw_p)
+                if p.exists() and p.is_file():
+                    try:
+                        media_bytes += p.stat().st_size
+                    except Exception:
+                        pass
+
+    streamer_ids_res = await db.execute(
+        text("SELECT id FROM live_streamers WHERE user_id = :uid"),
+        {"uid": user["id"]},
+    )
+    for sr in streamer_ids_res.fetchall():
+        bdir = root_dir / "uploads" / "live_buffers" / str(sr[0])
+        if bdir.exists():
+            for f in bdir.rglob("*"):
                 if f.is_file():
                     try:
                         media_bytes += f.stat().st_size
                     except Exception:
                         pass
 
+    # Detect only workers running inside THIS live-clipper project directory
     workers = {"live_stream_worker": False, "youtube_upload_worker": False, "web_app": True}
     try:
-        ps = subprocess.run(["ps", "-ef"], capture_output=True, text=True)
-        workers["live_stream_worker"] = "src.workers.live_stream_worker" in ps.stdout
-        workers["youtube_upload_worker"] = "src.workers.youtube_upload_worker" in ps.stdout
+        ps = subprocess.run(["pgrep", "-af", "live_stream_worker|youtube_upload_worker"], capture_output=True, text=True)
+        root_resolved = str(root_dir.resolve())
+        for line in ps.stdout.splitlines():
+            parts = line.strip().split(None, 1)
+            if len(parts) < 2:
+                continue
+            pid, cmdline = parts[0], parts[1]
+            in_this_repo = root_resolved in cmdline
+            if not in_this_repo:
+                cwd_chk = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fn", "-p", pid], capture_output=True, text=True)
+                in_this_repo = f"n{root_resolved}" in cwd_chk.stdout
+            if in_this_repo:
+                if "live_stream_worker" in cmdline:
+                    workers["live_stream_worker"] = True
+                if "youtube_upload_worker" in cmdline:
+                    workers["youtube_upload_worker"] = True
     except Exception:
         pass
 
@@ -377,7 +423,7 @@ async def stream_clip_video(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> FileResponse:
-    await require_current_user(request, db)
+    user = await require_current_user(request, db)
     res = await db.execute(
         text("SELECT file_path, filename FROM generated_clips WHERE id = :id"),
         {"id": clip_id},
@@ -397,7 +443,7 @@ async def get_clip_thumb(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> FileResponse:
-    await require_current_user(request, db)
+    user = await require_current_user(request, db)
     res = await db.execute(
         text("SELECT workflow_meta FROM generated_clips WHERE id = :id"),
         {"id": clip_id},

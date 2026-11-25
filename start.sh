@@ -19,10 +19,15 @@ fi
 
 export PYTHONPATH="$DIR"
 
-# Stop any prior Live Clipper worker instances to avoid duplicates
-pkill -f "src.workers.live_stream_worker" 2>/dev/null || true
-pkill -f "src.workers.youtube_upload_worker" 2>/dev/null || true
-pkill -f "uvicorn src.web_app:app" 2>/dev/null || true
+# Stop only prior worker instances launched from THIS directory
+if [ -f "$DIR/.worker_pids" ]; then
+  while IFS= read -r pid; do
+    [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
+  done < "$DIR/.worker_pids"
+fi
+pkill -f "$DIR/.venv/bin/python -m src.workers.live_stream_worker" 2>/dev/null || true
+pkill -f "$DIR/.venv/bin/python -m src.workers.youtube_upload_worker" 2>/dev/null || true
+pkill -f "$DIR/.venv/bin/python -m uvicorn src.web_app:app" 2>/dev/null || true
 sleep 1
 
 echo "--> Starting Worker 1/3: Live Stream Monitor & AI Clipper (live_stream_worker)..."
