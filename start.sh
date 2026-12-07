@@ -18,6 +18,14 @@ if [ ! -x "$DIR/.venv/bin/python" ]; then
 fi
 
 export PYTHONPATH="$DIR"
+export PATH="$DIR/.venv/bin:$DIR/.tools/env/bin:$PATH"
+
+if [ -d "$DIR/.pgdata" ] && [ -x "$DIR/.tools/env/bin/pg_ctl" ]; then
+  if ! "$DIR/.tools/env/bin/pg_ctl" -D "$DIR/.pgdata" status >/dev/null 2>&1; then
+    echo "--> Starting local PostgreSQL cluster..."
+    "$DIR/.tools/env/bin/pg_ctl" -D "$DIR/.pgdata" -l "$DIR/logs/postgres.log" start
+  fi
+fi
 
 # Stop only prior worker instances launched from THIS directory
 if [ -f "$DIR/.worker_pids" ]; then

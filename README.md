@@ -10,8 +10,8 @@ When someone installs **Live Clipper** from GitHub and runs `./start.sh` (or `.v
 
 | Worker | Module / Command | Responsibility |
 |---|---|---|
-| **Worker 1 — Live Clipper** | `.venv/bin/python -m src.workers.live_stream_worker` | Polls YouTube, Twitch & Kick 24/7 (`yt-dlp`), captures 20-minute rolling FFmpeg buffers, transcribes speech with Whisper, evaluates viral hooks + sensory/optical-flow spikes, renders `40/60 Split` or `Top-Down Blur` vertical 9:16 clips (`30–175s`) with dynamic `.ass` subtitles, and generates YuNet thumbnails. |
-| **Worker 2 — YouTube Auto-Uploader & Watchdog** | `.venv/bin/python -m src.workers.youtube_upload_worker` | Enforces the **2-2-2 EST Peak Slot Schedule** (`6` videos/day), runs Fair-Share streamer interleaving, validates every Pre-Flight rule, attaches custom thumbnails, uploads via headless Playwright Studio, verifies `Public` status, purges any `Draft`, runs the **3-Hour Audit Watchdog**, and enforces the **10 GB / 48-hour** disk retention ceiling. |
+| **Worker 1 — Live Clipper** | `.venv/bin/python -m src.workers.live_stream_worker` | Polls YouTube, Twitch & Kick 24/7 (`yt-dlp`), captures 1-minute rolling FFmpeg buffers (8-min batches), transcribes with Whisper, evaluates viral hooks + Silero VAD/Librosa prosody + facecam arousal, applies jump-cuts & combo profanity bleeping, renders `40/60 Split` (with 3-frame SFace face verify) or `Top-Down Blur` vertical 9:16 clips (`30–175s`) with dynamic `.ass` subtitles, and generates YuNet thumbnails. |
+| **Worker 2 — YouTube Auto-Uploader & Watchdog** | `.venv/bin/python -m src.workers.youtube_upload_worker` | Enforces the **2-1-1 EST Peak Slot Schedule** (`4` videos/day), runs Fair-Share streamer interleaving, validates every Pre-Flight rule, attaches custom thumbnails, uploads via headless Playwright Studio, verifies `Public` status, purges any `Draft`, runs the **3-Hour Audit Watchdog**, and enforces the **10 GB / 48-hour** disk retention ceiling. |
 | **Worker 3 — Web Auth & Dashboard UI** | `.venv/bin/python -m uvicorn src.web_app:app --port 8090` | Local PostgreSQL authentication (`lc_users` + `lc_sessions`), responsive **Live Clipper** dashboard (`http://localhost:8090`), **Clip Library** with sort/score/streamer filters & player, and **Settings**. |
 
 ---
@@ -58,15 +58,15 @@ Open **http://localhost:8090** in your browser to create your local account and 
 
 ---
 
-## Upload Schedule & Timing (2-2-2 EST Peak Slots)
+## Upload Schedule & Timing (2-1-1 EST Peak Slots)
 
-All uploads run on **US/Canada Eastern Time (`America/New_York`)**, targeting **6 videos/day** with a mandatory **35-minute gap** between uploads inside the same slot:
+All uploads run on **US/Canada Eastern Time (`America/New_York`)**, targeting **4 videos/day** with a mandatory **35-minute gap** between uploads inside the same slot:
 
 | Slot | Time Window (EST) | Target Uploads | Intra-Slot Gap | Selection Rule |
 |---|---|---|---|---|
 | **Slot 1 (Early Morning)** | `05:30 – 07:00 EST` | 2 videos | 35 minutes | Highest `virality_score` + streamer interleave |
-| **Slot 2 (Midday / Lunch)** | `13:00 – 14:30 EST` | 2 videos | 35 minutes | Highest `virality_score` + streamer interleave |
-| **Slot 3 (Prime Night)** | `22:00 – 23:30 EST` | 2 videos | 35 minutes | Highest `virality_score` + streamer interleave |
+| **Slot 2 (Midday / Lunch)** | `13:00 – 14:30 EST` | 1 video | — | Highest `virality_score` + streamer interleave |
+| **Slot 3 (Prime Night)** | `22:00 – 23:30 EST` | 1 video | — | Highest `virality_score` + streamer interleave |
 
 Selection happens **dynamically at upload time** (after the 35-min gap finishes) so any higher-scoring clip generated during the wait window is picked first.
 
