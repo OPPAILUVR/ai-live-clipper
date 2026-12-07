@@ -1223,7 +1223,7 @@
         </div>
         <h1 class="showcase-title">Turn live streams into <span>viral Shorts</span> automatically.</h1>
         <p class="showcase-sub">
-          Continuous 20-minute rolling ingest across YouTube, Twitch, and Kick with hybrid sensory virality scoring, face-tracked 40/60 layouts, and 2-2-2 EST slot publishing.
+          Continuous 20-minute rolling ingest across YouTube, Twitch, and Kick with Silero VAD + librosa prosody scoring, 3-frame SFace layout verification, and 2-1-1 EST slot publishing.
         </p>
 
         <div class="showcase-cards">
@@ -1232,28 +1232,28 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9b82ff" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
               24/7 Rolling Buffer
             </div>
-            <div class="mini-feature-desc">Instant context-aware extraction without waiting for VODs to end.</div>
+            <div class="mini-feature-desc">60s chunk validation cache, quiet/gameplay skip &amp; reaction-transition attach.</div>
           </div>
           <div class="mini-feature">
             <div class="mini-feature-title">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#34d399" stroke-width="2"><path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/></svg>
-              Hybrid AI + Vision
+              Multimodal AI + VAD
             </div>
-            <div class="mini-feature-desc">Optical flow &amp; acoustic surge check eliminates Frame-0 dead air.</div>
+            <div class="mini-feature-desc">Silero VAD, librosa prosody, facecam arousal &amp; optical-flow scoring.</div>
           </div>
           <div class="mini-feature">
             <div class="mini-feature-title">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 11h18"/></svg>
-              40/60 &amp; YuNet CTR
+              40/60 &amp; SFace Verify
             </div>
-            <div class="mini-feature-desc">Facecam split rendering plus automated high-CTR 9:16 thumbnails.</div>
+            <div class="mini-feature-desc">3-frame SFace face lock, profanity bleeping &amp; YuNet 9:16 thumbnails.</div>
           </div>
           <div class="mini-feature">
             <div class="mini-feature-title">
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#fb7185" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-              2-2-2 EST Auto-Publish
+              2-1-1 EST Auto-Publish
             </div>
-            <div class="mini-feature-desc">35-minute paced peak slots with zero-drafts enforcement.</div>
+            <div class="mini-feature-desc">4/day paced EST slots, live Shorts dedup &amp; zero-drafts enforcement.</div>
           </div>
         </div>
       </div>
@@ -1405,9 +1405,9 @@
           </div>
 
           <div class="kpi-card">
-            <div class="kpi-label"><span>Upload Window (2-2-2)</span></div>
+            <div class="kpi-label"><span>Upload Window (2-1-1)</span></div>
             <div class="kpi-val tabular" id="kpi-slot">—</div>
-            <div class="kpi-foot mono" id="kpi-slot-sub">EST Peak Cadence</div>
+            <div class="kpi-foot mono" id="kpi-slot-sub">4/Day EST Peak Cadence</div>
           </div>
 
           <div class="kpi-card">
@@ -1607,7 +1607,10 @@
           <div class="studio-panel" style="display:flex;flex-direction:column;gap:12px;">
             <div style="font-family:var(--font-display);font-weight:700;font-size:var(--fs-h2);">Active Production Guardrails</div>
             <div class="rule-list">
-              <div class="rule-row"><span>Upload Windows (EST)</span><b>05:30, 13:00, 22:00 (2/slot, 35m gap)</b></div>
+              <div class="rule-row"><span>Upload Schedule (2-1-1 EST)</span><b>05:30 (2, 35m gap) &bull; 13:00 (1) &bull; 22:00 (1)</b></div>
+              <div class="rule-row"><span>Multimodal Scoring</span><b>Silero VAD + Librosa &bull; SFace 3-Frame Verify</b></div>
+              <div class="rule-row"><span>Buffer Gate &amp; Attach</span><b>Skip Quiet/All-Gameplay &bull; Attach Reaction Transitions</b></div>
+              <div class="rule-row"><span>Editing &amp; Safety</span><b>Jump-Cuts &bull; Combo Profanity Bleep &bull; Live Dedup</b></div>
               <div class="rule-row"><span>Description Policy</span><b>Clean Attribution, Zero # Hashtags</b></div>
               <div class="rule-row"><span>Drafts &amp; Retention</span><b>Zero Drafts &bull; 10 GB / 48h Ceiling</b></div>
               <div class="rule-row"><span>Clip Length Window</span><b>30.0s – 175.0s (Frame-0 Hook)</b></div>
@@ -2083,9 +2086,16 @@
       if (!c || !c.video_url) return;
       document.getElementById("modal-streamer").textContent = `${c.streamer} • ${c.clip_format === "crop" ? "Top-Down Blur" : "40/60 Split"}`;
       document.getElementById("modal-title").textContent = c.title;
+      const mb = c.multimodal_breakdown || {};
+      const prosody = mb.audio_prosody && mb.audio_prosody.prosody_score != null ? Math.round(mb.audio_prosody.prosody_score) : null;
+      const facecam = mb.facecam_arousal && mb.facecam_arousal.facecam_arousal_score != null ? Math.round(mb.facecam_arousal.facecam_arousal_score) : null;
       document.getElementById("modal-badges").innerHTML = `
-        <span class="status-badge live">Virality ${c.virality_score}</span>
-        ${c.hook_score ? `<span class="status-badge offline">Hook ${c.hook_score}/25</span>` : ""}
+        <span class="status-badge live">Virality ${c.virality_score}/100</span>
+        ${c.hook_score ? `<span class="status-badge offline">Hook ${c.hook_score}/100</span>` : ""}
+        ${c.content_mode ? `<span class="status-badge offline">${esc(c.content_mode)}</span>` : ""}
+        ${c.topic_niche ? `<span class="status-badge offline">${esc(c.topic_niche)}</span>` : ""}
+        ${prosody !== null ? `<span class="status-badge offline">Prosody ${prosody}</span>` : ""}
+        ${facecam !== null ? `<span class="status-badge offline">Facecam ${facecam}</span>` : ""}
         <span class="status-badge offline">${c.duration}s</span>
         <span class="status-badge ${c.uploaded ? "live" : "offline"}">${c.uploaded ? "Published on YouTube" : "Local Ready"}</span>
       `;
