@@ -24,13 +24,13 @@
 
 ---
 
-## 3. UPLOAD TIMING — 2-2-2 PEAK VIRALITY SCHEDULE (EST)
+## 3. UPLOAD TIMING — 2-1-1 PEAK VIRALITY SCHEDULE (EST)
 
 | Slot | Time Window (EST) | Uploads | Intra-Slot Gap | Selection Rule |
 |---|---|---|---|---|
 | **Slot 1 (Early Morning)** | `05:30 – 07:00 EST` | 2 videos | 35 minutes | Top `virality_score` + streamer interleave |
-| **Slot 2 (Midday / Lunch)** | `13:00 – 14:30 EST` | 2 videos | 35 minutes | Top `virality_score` + streamer interleave |
-| **Slot 3 (Prime Night)** | `22:00 – 23:30 EST` | 2 videos | 35 minutes | Top `virality_score` + streamer interleave |
+| **Slot 2 (Midday / Lunch)** | `13:00 – 14:30 EST` | 1 video | — | Top `virality_score` + streamer interleave |
+| **Slot 3 (Prime Night)** | `22:00 – 23:30 EST` | 1 video | — | Top `virality_score` + streamer interleave |
 
 ---
 
@@ -49,6 +49,6 @@
 ## 5. GITHUB INSTALL — EXACT WORKER COUNT (3 WORKERS)
 
 When installed from GitHub, **3 Workers** start via `./start.sh` or `.venv/bin/python cli.py start-all`:
-1. **`live_stream_worker`** — 24/7 stream polling, rolling 20-min FFmpeg buffer, Whisper transcription, Gemini viral scoring + sensory/motion analysis, 40/60 & Crop rendering, YuNet thumbnails.
-2. **`youtube_upload_worker`** — 2-2-2 EST slot auto-uploader, Pre-Flight Validator, Headless Studio Uploader, 3-hour Audit Watchdog, Zero-Drafts Enforcer, 10GB/48h Storage Retention, 24h+ Performance Tracker.
+1. **`live_stream_worker`** — 24/7 stream polling, rolling 1-min FFmpeg buffers (8-min batches), Whisper transcription, Antigravity/Gemini viral scoring + Silero VAD/Librosa prosody + facecam arousal, jump-cuts & combo profanity bleeping, 40/60 (3-frame SFace verified) & Crop rendering, YuNet thumbnails.
+2. **`youtube_upload_worker`** — 2-1-1 EST slot auto-uploader, Pre-Flight Validator, Headless Studio Uploader, 3-hour Audit Watchdog, Zero-Drafts Enforcer, 10GB/48h Storage Retention, 24h+ Performance Tracker.
 3. **`web_app`** (`uvicorn src.web_app:app --port 8090`) — Local PostgreSQL auth (Login/Signup), flexible responsive Dashboard UI, Clip Library & Settings.
