@@ -46,7 +46,7 @@ If any check fails, the clip is **held locally** and the failure is logged. No v
 
 ## 6. Allowed & Blocked Streamers
 
-- [ ] **Approved or actively monitored** — `ishowspeed`, `asmong`, `asmongold`, `kai`, `kaicenat`, `caseoh`, `caseoh_`, `xqc`, `xqcow`, or active DB streamer.
+- [ ] **Approved or actively monitored** — `ishowspeed`, `asmong`, `asmongold`, `kai`, `kaicenat`, `caseoh`, `caseoh_`, `xqc`, `xqcow`, `nick`, `nickeh30`, or active DB streamer.
 - [ ] **Blocked streamers rejected** — `botez`, `jynxzi`, `adinross` are rejected.
 
 ## 7. Visibility & Zero-Drafts Policy
@@ -55,12 +55,12 @@ If any check fails, the clip is **held locally** and the failure is logged. No v
 - [ ] **Post-upload verification** — confirm the YouTube Studio row transitions out of `Pending` to `Public` (wait loop up to 60s for HD/checks processing).
 - [ ] **Zero Drafts Policy** — if any upload fails or lands in `Draft`, immediately discard or delete it via Studio audit watchdog. Zero drafts allowed.
 
-## 8. Upload Cadence & Timing (2-2-2 EST Schedule)
+## 8. Upload Cadence & Timing (2-1-1 EST Schedule)
 
-- [ ] **Peak US/Canada EST Windows** (6 videos/day target):
+- [ ] **Peak US/Canada EST Windows** (4 videos/day target):
   - **Slot 1 (Early Morning)**: `05:30 – 07:00 EST` (2 videos, **35 min** apart)
-  - **Slot 2 (Midday / Lunch)**: `13:00 – 14:30 EST` (2 videos, **35 min** apart)
-  - **Slot 3 (Prime Night)**: `22:00 – 23:30 EST` (2 videos, **35 min** apart)
+  - **Slot 2 (Midday / Lunch)**: `13:00 – 14:30 EST` (1 video)
+  - **Slot 3 (Prime Night)**: `22:00 – 23:30 EST` (1 video)
 - [ ] **Dynamic Selection**: Always pick the highest calibrated `virality_score` available at upload time (after the 35-min gap), interleaving streamers (`fair-share`) so no streamer floods consecutive slots.
 
 ## 9. No Duplicates & No Copyright Claims
