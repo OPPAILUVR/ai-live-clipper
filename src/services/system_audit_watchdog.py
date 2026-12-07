@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-System Audit Watchdog Service for Live Clipper.
+System Audit Watchdog Service for SupoClip.
 Automated compliance auditor that executes every 3-4 hours (and on-demand):
 1. Verifies YouTube Studio has 0 drafts (Zero Drafts Policy). Auto-purges any found.
 2. Verifies all recent YouTube Shorts have high-CTR custom thumbnails.
@@ -24,7 +24,7 @@ from typing import Dict, Any, List
 logger = logging.getLogger("SystemAuditWatchdog")
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
-ROOT_DIR = BACKEND_DIR
+ROOT_DIR = BACKEND_DIR.parent
 AUDITS_DIR = ROOT_DIR / "technical" / "audits"
 CHECKLIST_FILE = AUDITS_DIR / "SYSTEM_MASTER_CHECKLIST.json"
 AUDIT_LOG_FILE = AUDITS_DIR / "SYSTEM_AUDIT_LOG.json"
@@ -46,42 +46,16 @@ class SystemAuditWatchdog:
 
     @classmethod
     def check_worker_processes(cls) -> Dict[str, Any]:
-        """Verifies if core background worker daemons belonging to this repo are running."""
+        """Verifies if core background worker daemons are running."""
         try:
-            root_resolved = str(ROOT_DIR.resolve())
-            ps = subprocess.run(
-                ["pgrep", "-af", "live_stream_worker|youtube_upload_worker|src\\.web_app"],
-                capture_output=True,
-                text=True,
-            )
-            live_worker_alive = False
-            upload_worker_alive = False
-            web_app_alive = False
-            for line in ps.stdout.splitlines():
-                parts = line.strip().split(None, 1)
-                if len(parts) < 2:
-                    continue
-                pid, cmdline = parts[0], parts[1]
-                in_repo = root_resolved in cmdline
-                if not in_repo:
-                    cwd_chk = subprocess.run(
-                        ["lsof", "-a", "-d", "cwd", "-Fn", "-p", pid],
-                        capture_output=True,
-                        text=True,
-                    )
-                    in_repo = f"n{root_resolved}" in cwd_chk.stdout
-                if in_repo:
-                    if "live_stream_worker" in cmdline:
-                        live_worker_alive = True
-                    elif "youtube_upload_worker" in cmdline:
-                        upload_worker_alive = True
-                    elif "src.web_app" in cmdline:
-                        web_app_alive = True
+            res = subprocess.run(["ps", "-ef"], capture_output=True, text=True, check=True)
+            output = res.stdout
+            live_worker_alive = "src.workers.live_stream_worker" in output
+            upload_worker_alive = "src.workers.youtube_upload_worker" in output
             return {
                 "passed": live_worker_alive and upload_worker_alive,
                 "live_stream_worker": "running" if live_worker_alive else "STOPPED",
                 "youtube_upload_worker": "running" if upload_worker_alive else "STOPPED",
-                "web_app": "running" if web_app_alive else "STOPPED",
             }
         except Exception as e:
             return {"passed": False, "error": str(e)}

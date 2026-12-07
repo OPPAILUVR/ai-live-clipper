@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Upload Pre-Flight Checklist Validator for Live Clipper.
+Upload Pre-Flight Checklist Validator for SupoClip.
 
 Implements every check from upload_checklist.md as executable Python code.
 The upload worker calls `run_preflight(clip, description, thumb_path)` before
@@ -26,7 +26,7 @@ from typing import Dict, Any, List, Optional, Tuple
 logger = logging.getLogger("PreflightChecklist")
 
 # ─── Section 6: Approved streamers (ONLY these are allowed) ───
-APPROVED_STREAMERS = {"ishowspeed", "asmong", "asmongold", "kai", "kaicenat", "caseoh", "caseoh_", "xqc", "xqcow"}
+APPROVED_STREAMERS = {"ishowspeed", "asmong", "asmongold", "kai", "kaicenat", "caseoh", "caseoh_", "xqc", "xqcow", "nick", "nickeh30"}
 BLOCKED_STREAMERS = {"botez", "jynxzi", "adinross"}
 
 
@@ -36,7 +36,7 @@ def _is_streamer_in_db(streamer_name: str) -> bool:
         return False
     try:
         import psycopg2
-        db_url = os.environ.get("DATABASE_URL", "postgresql://luv@localhost:5432/live_clipper")
+        db_url = os.environ.get("DATABASE_URL", "postgresql://luv@localhost:5432/supoclip")
         clean_url = db_url.replace("+asyncpg", "")
         conn = psycopg2.connect(clean_url, connect_timeout=3)
         with conn.cursor() as cur:
@@ -168,9 +168,9 @@ def run_preflight(
     results.append(CheckResult("Title", "Title is not empty", title_not_empty,
                                f"'{title[:50]}'" if title_not_empty else "EMPTY TITLE"))
 
-    ends_shorts = title.strip().endswith("#shorts")
-    results.append(CheckResult("Title", "Ends with #shorts", ends_shorts,
-                               "yes" if ends_shorts else "missing #shorts suffix"))
+    has_shorts_tag = "#shorts" in title.lower() or "#shorts" in description.lower()
+    results.append(CheckResult("Title", "Includes #Shorts tag (title or description)", has_shorts_tag,
+                               "yes" if has_shorts_tag else "missing #Shorts tag"))
 
     # ═══════════════════════════════════════════════════════════════════
     # SECTION 4: Description
@@ -228,6 +228,33 @@ def run_preflight(
     already_uploaded = str(meta.get("uploaded", "")).lower() == "true"
     results.append(CheckResult("No Duplicates", "DB workflow_meta.uploaded is not true", not already_uploaded,
                                "not uploaded yet" if not already_uploaded else "ALREADY MARKED UPLOADED — skip"))
+
+    # ═══════════════════════════════════════════════════════════════════
+    # SECTION 10: Empirical Script Virality Gate (66-Short Rubric)
+    # ═══════════════════════════════════════════════════════════════════
+
+    clip_text = (clip.get("text") or "").strip()
+    clip_words = clip_text.split()
+    manual_priority = int(meta.get("upload_priority") or 0) > 0
+    if len(clip_words) >= 80 and duration > 0:
+        from src.utils.script_virality_scorer import score_clip_script
+        sensory_ok = (meta.get("sensory_analysis") or {}).get("sensory_passed")
+        sv = score_clip_script(
+            transcript=clip_text,
+            duration_seconds=duration,
+            title=title,
+            description=description,
+            sensory_passed=sensory_ok if isinstance(sensory_ok, bool) else None,
+        )
+        script_ok = sv["score"] >= 65 or manual_priority
+        results.append(
+            CheckResult(
+                "Script Quality",
+                "Empirical script virality >= 65",
+                script_ok,
+                f"score={sv['score']}/100 (pace={sv['pace_wps']} w/s, filler={sv['filler_start']}, contrast={sv['contrast_hits']}, stance={sv['stance_hits']})",
+            )
+        )
 
     # ═══════════════════════════════════════════════════════════════════
     # VERDICT

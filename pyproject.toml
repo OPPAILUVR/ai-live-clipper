@@ -1,7 +1,7 @@
 [project]
-name = "live-clipper"
+name = "supoclip-backend"
 version = "0.1.0"
-description = "Standalone AI Live Stream Clipper"
+description = "Python-based backend for SupoClip"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
@@ -19,9 +19,7 @@ dependencies = [
     "bgutil-ytdlp-pot-provider==2.0.2",
     "whisper>=1.1.10",
     "greenlet>=2.0.0",
-    "opencv-python>=4.8.0,<5.0.0",
-    "pillow>=10.0.0",
-    "playwright>=1.40.0",
+    "opencv-python>=4.8.0",
     "srt-equalizer>=0.1.10",
     "assemblyai>=0.35.0",
     "srt>=3.5.3",

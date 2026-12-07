@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-YouTube Automated Humanized Scheduler for Live Clipper.
+YouTube Automated Humanized Scheduler for SupoClip.
 Picks the highest virality-score clip every ~2 hours with randomized Gaussian/uniform jitter
 to prevent bot detection / shadowbanning.
 """
@@ -43,7 +43,7 @@ logging.basicConfig(
 )
 logger = logging.getLogger("YouTubeScheduler")
 
-DB_URL = "postgresql+asyncpg://luv@localhost:5432/live_clipper"
+DB_URL = "postgresql+asyncpg://luv@localhost:5432/supoclip"
 
 POST_UPLOAD_VERIFY_DELAY_SECONDS = int(os.environ.get("POST_UPLOAD_VERIFY_DELAY_SECONDS", 300)) # 5 minutes default
 MAX_POST_UPLOAD_RETRIES = int(os.environ.get("MAX_POST_UPLOAD_RETRIES", 3))

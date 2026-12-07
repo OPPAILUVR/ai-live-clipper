@@ -1,4 +1,4 @@
-"""High-CTR 9:16 Viral Thumbnail Compositor for Live Clipper."""
+"""High-CTR 9:16 Viral Thumbnail Compositor for SupoClip."""
 
 from __future__ import annotations
 

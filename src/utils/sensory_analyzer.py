@@ -1,4 +1,4 @@
-"""Sensory Physics & Computer Vision Analyzer for Live Clipper.
+"""Sensory Physics & Computer Vision Analyzer for SupoClip.
 
 Extracts objective physical and acoustic signals from video frames and audio streams:
 1. Frame-0 Motion Vector Score (Farneback Optical Flow on first 1.5 seconds)
