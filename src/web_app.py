@@ -283,6 +283,9 @@ async def get_library(
                 "hook_score": r.hook_score or 0,
                 "reasoning": r.reasoning or "",
                 "text": r.text or "",
+                "content_mode": meta.get("content_mode") or (meta.get("multimodal_breakdown") or {}).get("content_mode") or "",
+                "topic_niche": meta.get("topic_niche") or (meta.get("multimodal_breakdown") or {}).get("topic_niche") or "",
+                "multimodal_breakdown": meta.get("multimodal_breakdown") or {},
                 "duration": round(float(r.duration or 0), 1),
                 "uploaded": str(meta.get("uploaded", "")).lower() == "true",
                 "youtube_url": meta.get("youtube_url"),
@@ -413,6 +416,8 @@ async def get_system_status(
         "active_slot": active_slot,
         "next_slot": next_slot_label,
         "slot_minutes": next_slot_mins,
+        "schedule_label": "2-1-1",
+        "daily_target": 4,
         "workers": workers,
     }
 
