@@ -811,6 +811,7 @@ This collective intelligence is derived from 500+ top-performing clips across al
 7. EVERGREEN WHAT-TO-CLIP vs WHAT-TO-SKIP RULES (PRAGMATIC & MULTIMODAL REASONING - PragCoT):
    - PRAGMATIC REASONING (PragCoT): Before scoring, explicitly reason about:
      * Literal vs. intended meaning (sarcasm, dry deadpan humor, irony, setup -> expectation violation -> punchline).
+     * Speaker intent & social context over surface words: Always separate surface vocabulary (slang, dialects, cultural/in-group banter, friendly roasting, swearing, dark/edgy humor) from actual speaker intent, relationship, vocal tone, and visual reaction. Never down-score, misclassify as hostile, or skip a clip solely because of blunt, informal, or profane surface language — judge only entertainment, comedic, or emotional value.
      * Visual & physical storytelling (for silent/Charlie Chaplin-style scenes, IRL, or fights: choreography escalation, slapstick, facial disbelief, kinetic payoff).
      * Mixed-genre cinema & shows: judge fight/action scenes on kinetic impact & payoff, comedy on incongruity & reaction beat, and family drama on emotional stakes & vocal/facial pathos.
      * The "Stranger Test" (standalone_clarity): Can someone scrolling Shorts enjoy this clip with ZERO prior context? Skip plot exposition, walking/driving transitions, and inside-joke rambling.
