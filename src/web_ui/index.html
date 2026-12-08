@@ -2076,11 +2076,34 @@
             <div class="c-actions">
               ${c.video_url ? `<button class="btn btn-sm btn-primary" onclick="openModal('${esc(c.id)}')">Inspect</button>` : ""}
               ${c.video_url ? `<a class="btn btn-sm" href="${esc(c.video_url)}" download>Download</a>` : ""}
+              ${c.file_path ? `<button class="btn btn-sm" onclick="copyClipPath('${esc(c.id)}', this)">Copy Link</button>` : ""}
               ${c.youtube_url ? `<a class="btn btn-sm btn-mint" href="${esc(c.youtube_url)}" target="_blank" rel="noreferrer">YouTube ↗</a>` : ""}
             </div>
           </div>
         </div>
       `).join("");
+    }
+
+    async function copyClipPath(clipId, btn) {
+      const c = libraryCache.find(x => x.id === clipId);
+      if (!c || !c.file_path) return;
+      try {
+        await navigator.clipboard.writeText(c.file_path);
+      } catch (e) {
+        const ta = document.createElement("textarea");
+        ta.value = c.file_path;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand("copy");
+        document.body.removeChild(ta);
+      }
+      if (btn) {
+        const prev = btn.textContent;
+        btn.textContent = "Copied!";
+        setTimeout(() => { btn.textContent = prev; }, 1500);
+      }
     }
 
     function openModal(clipId) {
@@ -2106,6 +2129,7 @@
 
       document.getElementById("modal-actions").innerHTML = `
         <a class="btn btn-primary" href="${esc(c.video_url)}" download>Download MP4</a>
+        ${c.file_path ? `<button class="btn" onclick="copyClipPath('${esc(c.id)}', this)">Copy Link</button>` : ""}
         ${c.youtube_url ? `<a class="btn btn-mint" href="${esc(c.youtube_url)}" target="_blank" rel="noreferrer">Open Short ↗</a>` : ""}
       `;
 

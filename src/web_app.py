@@ -300,6 +300,7 @@ async def get_library(
                 "uploaded": str(meta.get("uploaded", "")).lower() == "true",
                 "youtube_url": meta.get("youtube_url"),
                 "file_exists": file_exists,
+                "file_path": str(Path(r.file_path).resolve()) if r.file_path else None,
                 "video_url": f"/api/clips/{r.id}/video" if file_exists else None,
                 "thumb_url": f"/api/clips/{r.id}/thumb" if has_thumb else None,
                 "created_at": r.created_at.isoformat() if r.created_at else None,
