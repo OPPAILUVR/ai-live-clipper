@@ -36,9 +36,13 @@ def compute_keep_intervals(
     min_output_duration_s: float = 30.0,
     offset_s: float = 0.0,
     read_duration_s: float | None = None,
+    preserve_beats: bool = True,
 ) -> List[Tuple[float, float]]:
     """Return (start, end) intervals to keep, removing dead-air silences > min_silence_s."""
     dur = max(1.0, float(clip_duration_s))
+    if preserve_beats:
+        min_silence_s = max(0.85, float(min_silence_s))
+        pad_s = max(0.14, float(pad_s))
     try:
         import librosa
         y, sr = librosa.load(

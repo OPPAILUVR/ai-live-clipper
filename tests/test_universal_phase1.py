@@ -1,0 +1,212 @@
+"""Phase 1 Universal Multimodal Clipper Verification Suite."""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import tempfile
+import wave
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from src._provenance import verify_provenance
+from src.services.live_clipper.content_router import (
+    detect_content_mode,
+    matches_mood_filter,
+    should_apply_jump_cuts,
+)
+from src.services.live_clipper.hook_boundary import snap_hook_to_words
+from src.services.live_clipper.jump_cut_editor import compute_keep_intervals
+from src.utils.script_virality_scorer import score_clip_script
+from src.utils.upload_preflight_checklist import run_preflight
+
+
+def test_content_router() -> None:
+    p_silent = detect_content_mode(has_audio=False, word_count=0, visual_event_count=5)
+    assert p_silent.mode == "silent"
+    assert not p_silent.requires_audio
+    assert not p_silent.allow_jump_cuts
+    assert p_silent.ignore_pace_penalty
+
+    p_live = detect_content_mode(has_audio=True, word_count=120, speech_ratio=0.65, visual_event_count=2)
+    assert p_live.mode == "live"
+    assert p_live.allow_jump_cuts
+    assert p_live.jump_cut_min_silence_s >= 0.85
+
+    p_movie_fight = detect_content_mode(has_audio=True, word_count=10, speech_ratio=0.10, visual_event_count=5)
+    assert p_movie_fight.mode == "movie"
+    assert not p_movie_fight.allow_jump_cuts
+    assert p_movie_fight.ignore_pace_penalty
+
+    p_music = detect_content_mode(
+        has_audio=True,
+        word_count=2,
+        speech_ratio=0.02,
+        visual_event_count=1,
+        prosody_metrics={"onset_cv": 1.1, "burst_ratio": 0.15},
+    )
+    assert p_music.mode == "music"
+    assert not p_music.allow_jump_cuts
+
+    p_override = detect_content_mode(has_audio=True, word_count=90, explicit_mode="podcast", mood_filter="comedy")
+    assert p_override.mode == "podcast"
+    assert p_override.mood_filter == "comedy"
+
+    assert matches_mood_filter("all", "action_climax")
+    assert matches_mood_filter("comedy", "comedy_incongruity")
+    assert not matches_mood_filter("comedy", "action_climax")
+
+    # Jump-cuts disabled for comedy/drama/action/silent/music, enabled for standard live commentary
+    assert should_apply_jump_cuts(p_live, has_audio=True, emotion_category="debate_hot_take", preserve_pauses=False)
+    assert not should_apply_jump_cuts(p_live, has_audio=True, emotion_category="comedy_incongruity", preserve_pauses=False)
+    assert not should_apply_jump_cuts(p_live, has_audio=True, emotion_category="sadness_pathos", preserve_pauses=False)
+    assert not should_apply_jump_cuts(p_live, has_audio=True, emotion_category="debate_hot_take", preserve_pauses=True)
+    assert not should_apply_jump_cuts(p_silent, has_audio=False, emotion_category="physical_comedy", preserve_pauses=False)
+
+
+def test_virality_scorer_genre_awareness() -> None:
+    slow_drama = score_clip_script(
+        transcript="I never wanted to hurt you. Please just look at me.",
+        duration_seconds=32.0,
+        media_mode="movie",
+        emotion_category="sadness_pathos",
+        content_mode="cinematic_drama",
+        topic_niche="family_drama_emotion",
+    )
+    assert slow_drama["breakdown"]["pace_bonus"] == 8.0, f"Expected pace exemption bonus 8.0, got {slow_drama}"
+
+    slow_chatter = score_clip_script(
+        transcript="um okay so yeah just checking the menu here",
+        duration_seconds=32.0,
+        media_mode="live",
+        content_mode="stream_chatter",
+    )
+    assert slow_chatter["breakdown"]["pace_bonus"] == -6.0, f"Expected -6.0 pace penalty, got {slow_chatter}"
+
+
+def test_hook_snaps_to_word_boundaries() -> None:
+    # "I can't believe he actually did that. Anyway moving on"
+    words = [
+        {"text": "I", "start": 10.30, "end": 10.45},
+        {"text": "can't", "start": 10.45, "end": 10.80},
+        {"text": "believe", "start": 10.80, "end": 11.25},
+        {"text": "he", "start": 11.25, "end": 11.40},
+        {"text": "actually", "start": 11.40, "end": 11.95},
+        {"text": "did", "start": 11.95, "end": 12.20},
+        {"text": "that.", "start": 12.20, "end": 12.70},
+        {"text": "Anyway", "start": 13.40, "end": 13.90},
+        {"text": "moving", "start": 13.90, "end": 14.20},
+        {"text": "on.", "start": 14.20, "end": 14.50},
+    ]
+    # LLM said 00:10-00:12 (whole seconds) -> raw cut would chop "that." mid-word
+    s, e = snap_hook_to_words(words, 10.0, 12.0, 60.0)
+    assert 10.15 <= s <= 10.30, s
+    assert e >= 12.70, f"hook must finish the word 'that.' (ends 12.70), got end={e}"
+    assert e < 13.40, f"hook must not bleed into next word 'Anyway', got end={e}"
+
+    # LLM start lands mid-word (11.6 inside 'actually') -> must back up to the word's start
+    s2, e2 = snap_hook_to_words(words, 11.6, 12.3, 60.0)
+    assert s2 <= 11.40, f"hook must not start mid-word, got start={s2}"
+    assert e2 >= 12.70
+
+    # Verbatim text alignment overrides inaccurate LLM timestamps
+    s3, e3 = snap_hook_to_words(words, 9.0, 10.0, 60.0, hook_text="I can't believe he actually did that.")
+    assert s3 <= 10.30 and e3 >= 12.70, (s3, e3)
+
+
+def test_jump_cut_pause_preservation() -> None:
+    sr = 16000
+    # 12s tone -> 0.6s pause (MUST be preserved) -> 10s tone -> 2.5s dead air (MUST be cut) -> 12s tone
+    def tone(sec: float) -> np.ndarray:
+        t = np.linspace(0, sec, int(sr * sec), endpoint=False)
+        return (0.4 * np.sin(2 * np.pi * 220.0 * t) * 32767).astype(np.int16)
+
+    def silence(sec: float) -> np.ndarray:
+        return np.zeros(int(sr * sec), dtype=np.int16)
+
+    audio = np.concatenate([tone(12.0), silence(0.6), tone(10.0), silence(2.5), tone(12.0)])
+    total_dur = len(audio) / sr
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        wav_path = Path(tmpdir) / "beats.wav"
+        with wave.open(str(wav_path), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sr)
+            wf.writeframes(audio.tobytes())
+
+        kept = compute_keep_intervals(wav_path, total_dur, min_silence_s=0.45, preserve_beats=True)
+        # Should produce 2 intervals: [0..~22.7] (preserving the 0.6s beat) and [~25.0..total_dur]
+        assert len(kept) == 2, f"Expected 2 kept intervals (0.6s pause kept, 2.5s gap cut), got {kept}"
+        assert kept[0][1] > 21.5, f"0.6s pause was wrongly cut: {kept}"
+
+
+def test_preflight_silent_vs_broken_live() -> None:
+    ffmpeg_bin = ROOT / ".venv" / "bin" / "ffmpeg"
+    ffmpeg_cmd = str(ffmpeg_bin) if ffmpeg_bin.exists() else "ffmpeg"
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        silent_mp4 = Path(tmpdir) / "silent_35s.mp4"
+        thumb_jpg = Path(tmpdir) / "thumb.jpg"
+        thumb_jpg.write_bytes(b"\xff\xd8\xff\xe0dummyjpg")
+
+        subprocess.run(
+            [
+                ffmpeg_cmd, "-y",
+                "-f", "lavfi", "-i", "color=c=black:s=640x360:r=15:d=35",
+                "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p",
+                str(silent_mp4),
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+
+        desc = (
+            "🎮 Streamer: ClassicSilentCinema\n"
+            "📺 Watch live: https://example.com\n"
+            "Copyright Disclaimer Under Section 107 of the Copyright Act 1976 #Shorts"
+        )
+        base_clip = {
+            "title": "Nobody Expected This Silent Gag 😭 #Shorts",
+            "text": "",
+            "workflow_meta": {
+                "streamer": "classicsilentcinema",
+                "media_mode": "silent",
+                "emotion_category": "physical_comedy",
+            },
+        }
+        os.environ["APPROVED_STREAMERS"] = "classicsilentcinema"
+        ok_silent, res_silent = run_preflight(base_clip, desc, thumb_jpg, silent_mp4)
+        assert ok_silent, f"Intentional silent clip should pass preflight, got: {res_silent}"
+
+        live_clip = {
+            "title": "Broken Live Clip 😭 #Shorts",
+            "text": "",
+            "workflow_meta": {
+                "streamer": "classicsilentcinema",
+                "media_mode": "live",
+            },
+        }
+        ok_live, res_live = run_preflight(live_clip, desc, thumb_jpg, silent_mp4)
+        assert not ok_live, f"Broken zero-audio live clip must fail preflight, got: {res_live}"
+
+
+def main() -> None:
+    verify_provenance()
+    test_content_router()
+    test_virality_scorer_genre_awareness()
+    test_hook_snaps_to_word_boundaries()
+    test_jump_cut_pause_preservation()
+    test_preflight_silent_vs_broken_live()
+    print("ALL PHASE 1 TESTS PASSED")
+
+
+if __name__ == "__main__":
+    main()

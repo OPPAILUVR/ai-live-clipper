@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import os
 import re
 import subprocess
 import time
@@ -34,8 +35,10 @@ from .buffer_manager import (
     clean_analysis_artifacts,
 )
 from .chat_tracker import get_chat_velocity_window
+from .content_router import PACE_EXEMPT_EMOTIONS, detect_content_mode, matches_mood_filter, should_apply_jump_cuts
 from .context_trimmer import apply_context_preroll_and_postroll
-from .jump_cut_editor import apply_jump_cuts_ffmpeg, compute_keep_intervals, remap_segments_for_keep_intervals
+from .hook_boundary import HOOK_MAX_S, LEAD_PAD_S, TAIL_PAD_S, collect_clip_words, snap_hook_to_words
+from .jump_cut_editor import _map_clip_time, apply_jump_cuts_ffmpeg, compute_keep_intervals, remap_segments_for_keep_intervals
 from .multimodal_signals import analyze_audio_prosody, analyze_facecam_arousal, build_storyboard_grid
 from .profanity_filter import censor_profanity_text, extract_profanity_intervals
 from .streamer_repository import record_event
@@ -136,11 +139,12 @@ def _apply_cold_open_hook_and_sfx(
     line1: str,
     line2: str,
 ) -> bool:
-    """Prepend a 1.5-3.5s cold-open verdict hook with Cyan/White banner and transition SFX."""
-    from PIL import Image, ImageDraw, ImageFont
+    """Prepend a word-aligned cold-open hook (no on-screen title/banner text) with transition SFX.
 
+    line1/line2 are accepted for backward compatibility but intentionally NOT drawn on the video.
+    """
     hook_dur = rel_end_s - rel_start_s
-    if hook_dur < 1.2 or hook_dur > 4.5 or not (line1 or line2):
+    if hook_dur < 1.2 or hook_dur > (HOOK_MAX_S + LEAD_PAD_S + TAIL_PAD_S):
         return False
 
     banner_png = analysis_dir / f"hook_banner_{clip_dest.stem}.png"
@@ -150,56 +154,20 @@ def _apply_cold_open_hook_and_sfx(
     sfx_out = analysis_dir / f"hook_sfx_{clip_dest.stem}.mp4"
 
     try:
-        w, h = ffprobe_video_size(clip_dest)
-        if w <= 0 or h <= 0:
-            w, h = 1080, 1920
-
-        font_candidates = [
-            "/System/Library/Fonts/Supplemental/Arial Black.ttf",
-            "/System/Library/Fonts/Supplemental/Impact.ttf",
-            "/Library/Fonts/Arial Bold.ttf",
-        ]
-        font_path = next((p for p in font_candidates if Path(p).exists()), None)
-        font_hook = ImageFont.truetype(font_path, 62) if font_path else ImageFont.load_default()
-
-        def _draw_stroked(draw_obj, text_val, cx, cy, fill_rgba):
-            fnt = font_hook
-            if font_path:
-                sz = 62
-                while sz > 32:
-                    fnt = ImageFont.truetype(font_path, sz)
-                    bbox = draw_obj.textbbox((0, 0), text_val, font=fnt)
-                    if (bbox[2] - bbox[0]) <= (w - 80):
-                        break
-                    sz -= 4
-            bbox = draw_obj.textbbox((0, 0), text_val, font=fnt)
-            tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-            draw_obj.text(
-                (cx - tw // 2, cy - th // 2),
-                text_val,
-                font=fnt,
-                fill=fill_rgba,
-                stroke_width=8,
-                stroke_fill=(0, 0, 0, 255),
-            )
-
-        # Render the static RGBA banner once instead of running PIL over every video frame.
-        banner_img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        draw_obj = ImageDraw.Draw(banner_img)
-        if line1:
-            _draw_stroked(draw_obj, line1.upper(), w // 2, 720, (56, 232, 255, 255))
-        if line2:
-            _draw_stroked(draw_obj, line2.upper(), w // 2, 805, (255, 255, 255, 255))
-        banner_img.save(banner_png)
-
+        clip_has_audio = ffprobe_has_audio(clip_dest)
         subprocess.run(
             [
                 _ffmpeg_path(), "-y",
-                "-ss", f"{rel_start_s:.2f}", "-t", f"{hook_dur:.2f}",
+                "-ss", f"{rel_start_s:.3f}", "-t", f"{hook_dur:.3f}",
                 "-i", str(clip_dest),
-                "-i", str(banner_png),
-                "-filter_complex", "[0:v][1:v]overlay=0:0:eof_action=repeat[vout]",
-                "-map", "[vout]", "-map", "0:a?",
+                "-filter_complex",
+                "[0:v]null[vout]"
+                + (
+                    f";[0:a]afade=t=in:st=0:d=0.02,afade=t=out:st={max(0.0, hook_dur - 0.05):.3f}:d=0.05[aout]"
+                    if clip_has_audio
+                    else ""
+                ),
+                "-map", "[vout]", "-map", "[aout]" if clip_has_audio else "0:a?",
                 "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
                 "-r", "60", "-g", "60", "-keyint_min", "60", "-sc_threshold", "0",
                 "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
@@ -215,7 +183,7 @@ def _apply_cold_open_hook_and_sfx(
             check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         )
 
-        if DEFAULT_SFX_PATH.exists():
+        if DEFAULT_SFX_PATH.exists() and ffprobe_has_audio(merged_out):
             delay_ms = int(max(0.0, hook_dur - 0.14) * 1000)
             subprocess.run(
                 [
@@ -424,39 +392,53 @@ async def _evaluate_buffer_inner(
     session.last_checked_chunk = latest_chunk_key
     analysis_dir.mkdir(exist_ok=True)
 
-    # 1-minute local trigger check (0 AI quota): only merge window & call Gemini if the new 1-min chunk has real activity.
+    # 1-minute local trigger check (0 AI quota): pass if chunk has speech/audio spikes OR visual kinetic activity.
     probe_wav = analysis_dir / "probe_1m.wav"
     try:
-        probe_extract = await asyncio.to_thread(
-            subprocess.run,
-            [_ffmpeg_path(), "-y", "-i", str(latest_chunk), "-vn", "-ac", "1", "-ar", "16000", str(probe_wav)],
-            capture_output=True, text=True,
-        )
-        if probe_extract.returncode != 0 or not probe_wav.exists():
-            return []
-        model = get_whisper_model()
-        async with _whisper_async_lock:
-            chunk_whisper = await asyncio.to_thread(
-                model.transcribe, str(probe_wav), fp16=False, language="en"
+        chunk_has_audio = await asyncio.to_thread(ffprobe_has_audio, latest_chunk)
+        chunk_words = 0
+        chunk_eval: Dict[str, Any] = {"dominant_trigger": "neutral"}
+        chunk_flux = 0.0
+        if chunk_has_audio:
+            probe_extract = await asyncio.to_thread(
+                subprocess.run,
+                [_ffmpeg_path(), "-y", "-i", str(latest_chunk), "-vn", "-ac", "1", "-ar", "16000", str(probe_wav)],
+                capture_output=True, text=True,
             )
-        chunk_text = " ".join(
-            s.get("text", "").strip() for s in chunk_whisper.get("segments", []) if s.get("text", "").strip()
-        )
-        chunk_words = len(chunk_text.split())
-        chunk_eval = score_clip_script(chunk_text, 60.0) if chunk_words >= 15 else {"dominant_trigger": "neutral"}
-        chunk_flux = await asyncio.to_thread(
-            SensoryAnalyzer.compute_acoustic_spectral_flux, str(probe_wav), 0.0, 10.0
-        )
-        if chunk_words < 30 and chunk_eval.get("dominant_trigger") == "neutral" and chunk_flux < 45.0:
+            if probe_extract.returncode == 0 and probe_wav.exists() and probe_wav.stat().st_size >= 4000:
+                model = get_whisper_model()
+                async with _whisper_async_lock:
+                    chunk_whisper = await asyncio.to_thread(
+                        model.transcribe, str(probe_wav), fp16=False, language="en"
+                    )
+                chunk_text = " ".join(
+                    s.get("text", "").strip() for s in chunk_whisper.get("segments", []) if s.get("text", "").strip()
+                )
+                chunk_words = len(chunk_text.split())
+                chunk_eval = score_clip_script(chunk_text, 60.0) if chunk_words >= 15 else {"dominant_trigger": "neutral"}
+                chunk_flux = await asyncio.to_thread(
+                    SensoryAnalyzer.compute_acoustic_spectral_flux, str(probe_wav), 0.0, 10.0
+                )
+            else:
+                chunk_has_audio = False
+
+        if (not chunk_has_audio) or (chunk_words < 30 and chunk_eval.get("dominant_trigger") == "neutral" and chunk_flux < 45.0):
+            chunk_vis_events = await asyncio.to_thread(analyze_visual_actions, latest_chunk, 2)
+            if not chunk_vis_events:
+                logger.info(
+                    "Skipping Gemini for %s on quiet/static 1-min chunk %s (audio=%s, words=%d, flux=%.1f, vis=0)",
+                    session.streamer_name, latest_chunk.name, chunk_has_audio, chunk_words, chunk_flux,
+                )
+                return []
             logger.info(
-                "Skipping Gemini for %s on quiet 1-min chunk %s (words=%d, trigger=neutral, flux=%.1f)",
-                session.streamer_name, latest_chunk.name, chunk_words, chunk_flux,
+                "1-min chunk %s passed via visual kinetic probe for %s (audio=%s, words=%d, vis_events=%d)",
+                latest_chunk.name, session.streamer_name, chunk_has_audio, chunk_words, len(chunk_vis_events),
             )
-            return []
-        logger.info(
-            "1-min chunk %s passed local speech probe for %s (words=%d, trigger=%s, flux=%.1f); checking 3 visual frames...",
-            latest_chunk.name, session.streamer_name, chunk_words, chunk_eval.get("dominant_trigger"), chunk_flux,
-        )
+        else:
+            logger.info(
+                "1-min chunk %s passed local speech probe for %s (words=%d, trigger=%s, flux=%.1f); checking 3 visual frames...",
+                latest_chunk.name, session.streamer_name, chunk_words, chunk_eval.get("dominant_trigger"), chunk_flux,
+            )
     except Exception as probe_err:
         logger.debug("1-min probe notice for %s: %s", session.streamer_name, probe_err)
     finally:
@@ -468,6 +450,7 @@ async def _evaluate_buffer_inner(
         analysis_dir / "probe_frame_mid.jpg",
         analysis_dir / "probe_frame_end.jpg",
     ]
+    visual_frame_states: List[str] = []
     try:
         await asyncio.gather(*(
             asyncio.to_thread(
@@ -481,16 +464,20 @@ async def _evaluate_buffer_inner(
         if all(p.exists() for p in frame_paths):
             vision_agent = AntigravityDirectModel(model_name="antigravity:gemini-1.5-flash")
             vision_prompt = (
-                f"Use read_file to inspect these 3 frames from a 1-minute live stream chunk of {session.streamer_name}:\n"
+                f"Use read_file to inspect these 3 frames from a 1-minute video/stream chunk of {session.streamer_name}:\n"
                 f"1. Start (1s): {frame_paths[0]}\n"
                 f"2. Middle (30s): {frame_paths[1]}\n"
                 f"3. End (58s): {frame_paths[2]}\n\n"
                 "Classify each frame as one of:\n"
                 "- \"gameplay\": actively playing a video game (game HUD, 3D/2D game world)\n"
                 "- \"browser_reaction\": watching/reacting to Twitter/X, YouTube, Reddit, TikTok, news article, or video player in a browser\n"
-                "- \"just_chatting\": full-screen/talking-head commentary without active gameplay\n\n"
+                "- \"just_chatting\": talking-head commentary, podcast, or stand-up without active gameplay\n"
+                "- \"movie_or_cinema\": scripted film, TV show, dramatic/comedy scene, or fight/action sequence\n"
+                "- \"physical_action_or_comedy\": silent/visual physical comedy, stunts, IRL action, or expressive slapstick\n"
+                "- \"music_performance\": concert, music video, singing, or dancing performance\n"
+                "- \"static_idle\": completely frozen/BRB screen, blank slate, or idle waiting card\n\n"
                 "Respond ONLY with JSON:\n"
-                "{\"start_state\": \"gameplay|browser_reaction|just_chatting\", \"mid_state\": \"...\", \"end_state\": \"...\"}"
+                "{\"start_state\": \"...\", \"mid_state\": \"...\", \"end_state\": \"...\"}"
             )
             v_resp = await vision_agent.request(vision_prompt)
             v_raw = ""
@@ -504,11 +491,17 @@ async def _evaluate_buffer_inner(
                 s_st = str(v_json.get("start_state", "")).lower()
                 m_st = str(v_json.get("mid_state", "")).lower()
                 e_st = str(v_json.get("end_state", "")).lower()
+                visual_frame_states = [s_st, m_st, e_st]
                 logger.info(
                     "3-frame visual check for %s (%s): start=%s, mid=%s, end=%s",
                     session.streamer_name, latest_chunk.name, s_st, m_st, e_st,
                 )
-                if s_st == "gameplay" and m_st == "gameplay" and e_st == "gameplay":
+                if s_st == "static_idle" and m_st == "static_idle" and e_st == "static_idle":
+                    logger.info("Skipping %s (%s): all 3 frames are static_idle", session.streamer_name, latest_chunk.name)
+                    return []
+                allow_gp = os.environ.get("CLIPPER_ALLOW_GAMEPLAY", "").strip().lower() in ("1", "true", "yes")
+                explicit_mode = getattr(session, "content_mode", "auto")
+                if not allow_gp and explicit_mode not in ("movie", "silent") and s_st == "gameplay" and m_st == "gameplay" and e_st == "gameplay":
                     session.reaction_start_chunk = None
                     logger.info("Skipping %s (%s): all 3 frames are gameplay", session.streamer_name, latest_chunk.name)
                     return []
@@ -557,40 +550,32 @@ async def _evaluate_buffer_inner(
         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
     )
 
-    if not await asyncio.to_thread(ffprobe_has_audio, merged_video):
-        logger.debug("No audio track detected in live stream window for %s, skipping", session.streamer_name)
-        return []
-
-    res = await asyncio.to_thread(
-        subprocess.run,
-        [_ffmpeg_path(), "-y", "-i", str(merged_video), "-vn", "-ac", "1", "-ar", "16000", str(merged_audio)],
-        capture_output=True, text=True,
-    )
-    if res.returncode != 0:
-        logger.warning("Failed to extract audio from %s: %s", merged_video, res.stderr)
-        return []
-
-    if not merged_audio.exists() or merged_audio.stat().st_size < 8000:
-        logger.debug("Extracted audio for %s is empty or too short, skipping", session.streamer_name)
-        return []
-
-    try:
-        model = get_whisper_model()
-        async with _whisper_async_lock:
-            whisper_result = await asyncio.to_thread(
-                model.transcribe,
-                str(merged_audio),
-                language="en",
-                fp16=False,
-                word_timestamps=True,
-            )
-    except Exception as whisper_err:
-        logger.warning("Whisper transcription failed for %s: %s", session.streamer_name, whisper_err)
-        return []
-
-    segments = whisper_result.get("segments", [])
-    if not segments:
-        return []
+    window_has_audio = await asyncio.to_thread(ffprobe_has_audio, merged_video)
+    segments: List[Dict[str, Any]] = []
+    if window_has_audio:
+        res = await asyncio.to_thread(
+            subprocess.run,
+            [_ffmpeg_path(), "-y", "-i", str(merged_video), "-vn", "-ac", "1", "-ar", "16000", str(merged_audio)],
+            capture_output=True, text=True,
+        )
+        if res.returncode != 0 or not merged_audio.exists() or merged_audio.stat().st_size < 8000:
+            logger.debug("Audio extraction unavailable/empty for %s; falling back to visual-only evaluation", session.streamer_name)
+            window_has_audio = False
+        else:
+            try:
+                model = get_whisper_model()
+                async with _whisper_async_lock:
+                    whisper_result = await asyncio.to_thread(
+                        model.transcribe,
+                        str(merged_audio),
+                        language="en",
+                        fp16=False,
+                        word_timestamps=True,
+                    )
+                segments = whisper_result.get("segments", [])
+            except Exception as whisper_err:
+                logger.warning("Whisper transcription failed for %s: %s", session.streamer_name, whisper_err)
+                segments = []
 
     transcript_lines = []
     for s in segments:
@@ -599,11 +584,6 @@ async def _evaluate_buffer_inner(
         text_line = s.get("text", "").strip()
         if text_line:
             transcript_lines.append(f"[{start_m:02d}:{start_s:02d} - {end_m:02d}:{end_s:02d}] {text_line}")
-
-    if not transcript_lines or len(transcript_lines) < 2:
-        return []
-
-    full_transcript = "\n".join(transcript_lines)
 
     # Run visual action detection and storyboard contact sheet in parallel
     storyboard_path = analysis_dir / "storyboard.jpg"
@@ -614,12 +594,39 @@ async def _evaluate_buffer_inner(
 
     if isinstance(vis_res, Exception):
         logger.warning("Visual action analysis failed for %s: %s", session.streamer_name, vis_res)
+        vis_events: List[Dict[str, Any]] = []
         visual_summary = "Visual tracking unavailable."
     else:
-        visual_lines = [f"[{e['time']}] {e['type']}: {e['detail']}" for e in vis_res]
+        vis_events = list(vis_res or [])
+        visual_lines = [f"[{e['time']}] {e['type']}: {e['detail']}" for e in vis_events]
         visual_summary = "\n".join(visual_lines) if visual_lines else "Stable stream camera motion with consistent posture."
 
     has_storyboard = bool(sb_res) if not isinstance(sb_res, Exception) else False
+    if not transcript_lines and not has_storyboard and not vis_events:
+        return []
+
+    full_transcript = (
+        "\n".join(transcript_lines)
+        if transcript_lines
+        else "[NO SPOKEN DIALOGUE — silent or visual-action window. Judge strictly from VISUAL STORYBOARD and FRAME-BY-FRAME VISUAL ACTIONS.]"
+    )
+
+    window_word_count = sum(len(str(s.get("text", "")).split()) for s in segments)
+    window_speech_s = sum(max(0.0, float(s.get("end", 0.0)) - float(s.get("start", 0.0))) for s in segments)
+    window_speech_ratio = round(min(1.0, window_speech_s / win_dur_s), 3) if segments else (0.0 if not window_has_audio else None)
+    content_profile = detect_content_mode(
+        has_audio=window_has_audio,
+        word_count=window_word_count,
+        duration_s=win_dur_s,
+        speech_ratio=window_speech_ratio,
+        visual_event_count=len(vis_events),
+        visual_frame_states=visual_frame_states,
+        explicit_mode=getattr(session, "content_mode", "auto"),
+    )
+    logger.info(
+        "Routed window for %s -> mode=%s (audio=%s, words=%d, vis=%d, mood_filter=%s)",
+        session.streamer_name, content_profile.mode, window_has_audio, window_word_count, len(vis_events), content_profile.mood_filter,
+    )
 
     # Refresh channel analytics weak-supervision calibration (at most every 12h)
     try:
@@ -661,9 +668,16 @@ async def _evaluate_buffer_inner(
             pass
         recent_titles_clause = "None"
 
-    prompt = f"""You are an elite viral short-form director clipping live content for "{session.streamer_name}".
-Analyze this 2-5 minute window from their ongoing live broadcast using spoken speech, live chat spikes, visual storyboard, AND computer vision action data.
-{storyboard_clause}
+    rolling_ctx_clause = (
+        f"\nPRIOR WINDOW CONTEXT (narrative memory):\n{session.rolling_context}\n"
+        if getattr(session, "rolling_context", "").strip()
+        else ""
+    )
+
+    prompt = f"""You are an elite viral short-form director clipping universal video/live content for "{session.streamer_name}".
+MEDIA MODE: {content_profile.mode.upper()} | MOOD FILTER: {content_profile.mood_filter.upper()}
+Analyze this 2-8 minute window using spoken speech (if present), live chat spikes, visual storyboard, AND computer vision action data.
+{storyboard_clause}{rolling_ctx_clause}
 TRANSCRIPT:
 {full_transcript}
 
@@ -716,19 +730,23 @@ This collective intelligence is derived from 500+ top-performing clips across al
    - CRITICAL: It is NOT compulsory to return multiple clips. If the entire window is about ONE video, tweet, or topic, return ONLY 1 complete clip! NEVER split one reaction or rant into 2 or 3 clips. Only return a 2nd/3rd clip if the streamer clearly finishes the first topic and switches to a completely unrelated video/story.
    - CROSS-WINDOW CARRY-OVER: If a new reaction/video begins in the last ~90 seconds of this window and is STILL ONGOING at the end of the window, DO NOT return an incomplete/truncated clip for it — stop at the previous finished topic so the next batch captures all of the new reaction cleanly from start to finish!
 
-7. EVERGREEN WHAT-TO-CLIP vs WHAT-TO-SKIP RULES (FROM 6-MONTH TOPIC-AGNOSTIC STUDY):
-   - CLIP: Self-contained clips with a clear narrative turn/reversal ("but", "actually", "turns out", "instead"), direct 2nd-person/question hooks, and dense spoken commentary (>= 2.15 words/sec) that anyone scrolling understands in 3 seconds.
-   - SKIP (DO NOT RETURN):
+7. EVERGREEN WHAT-TO-CLIP vs WHAT-TO-SKIP RULES (PRAGMATIC & MULTIMODAL REASONING - PragCoT):
+   - PRAGMATIC REASONING (PragCoT): Before scoring, explicitly reason about:
+     * Literal vs. intended meaning (sarcasm, dry deadpan humor, irony, setup -> expectation violation -> punchline).
+     * Visual & physical storytelling (for silent/Charlie Chaplin-style scenes, IRL, or fights: choreography escalation, slapstick, facial disbelief, kinetic payoff).
+     * Mixed-genre cinema & shows: judge fight/action scenes on kinetic impact & payoff, comedy on incongruity & reaction beat, and family drama on emotional stakes & vocal/facial pathos.
+     * The "Stranger Test" (standalone_clarity): Can someone scrolling Shorts enjoy this clip with ZERO prior context? Skip plot exposition, walking/driving transitions, and inside-joke rambling.
+   - CLIP: Self-contained clips with a clear narrative turn/reversal, emotional peak, physical gag, action climax, or dense spoken commentary (>= 2.15 words/sec for spoken rants/commentary; DO NOT penalize low/zero words/sec on silent videos, fight scenes, physical comedy, quiet emotional drama, or music performances).
+   - SKIP (tag emotion_category="filler_skip" or omit):
      * Chat-dependent derailments ("chat saying...", arguing with unseen Twitch chat comments).
-     * Sparse gameplay / NPC chatter with flat reaction or low speech density.
-     * Filler/stumbled openings ("um", "uh", "so people...", "like look...") or unanchored pronouns ("it/that/they" with no clear subject).
-     * Unedited third-party videos/monologues where "{session.streamer_name}" is not actively reacting or delivering a verdict.
+     * Routine walking/transition filler, flat exposition dumps that fail the Stranger Test, or static idle moments.
+     * Filler/stumbled openings ("um", "uh", "so people...", "like look...") on commentary clips.
 
 CRITICAL REQUIREMENT - 100% UNIQUE, CURIOSITY-FORCING TITLES ("hook_title"), DESCRIPTIVE THUMBNAIL HOOK ("thumbnail_hook"), & COLD-OPEN HOOK:
 - Every "hook_title" (YouTube title) MUST be 3 to 6 words + a single "😭" emoji at the end (NO quotes, NO hashtags like #shorts, NEVER spoil who or what happened — use pure open-loop curiosity/reaction phrases).
 - Style examples ONLY (DO NOT reuse or copy these exact phrases — always invent a fresh, distinct reaction/curiosity phrase tailored to the clip's emotion): "Nobody Could've Expected This 😭", "This Is Actually Insane 😭", "Not One Lie Told 😭", "He Got What He Deserved 😭".
 - Every "thumbnail_hook" (burned onto the thumbnail image) MUST be a descriptive 4–7 word headline naming who/what happened (plain text, NO quotes, NO hashtags, NO emojis, e.g. "Streamer Calls Out Controversial Take").
-- Also pick a 1.5s–3.5s (5–10 word) sharpest verdict/reaction sentence from inside this clip ("cold_open_start" / "cold_open_end") to play as a cold-open hook BEFORE the main clip starts, and split that spoken hook into 2 short uppercase banner lines ("cold_open_line1" and "cold_open_line2", 2–4 words each).
+- Also pick a 1.5s–5s (5–14 word) sharpest COMPLETE verdict/reaction sentence from inside this clip ("cold_open_start" / "cold_open_end") to play as a cold-open hook BEFORE the main clip starts. Copy that sentence VERBATIM from the transcript into "cold_open_text" (exact spoken words, start to finish, never a fragment) so it can be aligned to word timestamps, and split it into 2 short uppercase banner lines ("cold_open_line1" and "cold_open_line2", 2–4 words each).
 - DO NOT repeat or resemble:
 {recent_titles_clause}
 
@@ -741,17 +759,22 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
     "thumbnail_hook": "Descriptive 4-7 word headline for thumbnail",
     "cold_open_start": "MM:SS",
     "cold_open_end": "MM:SS",
+    "cold_open_text": "Exact verbatim spoken hook sentence from the transcript",
     "cold_open_line1": "2-4 WORD CYAN HOOK",
     "cold_open_line2": "2-4 WORD WHITE HOOK",
     "hook": "Opening spoken sentence or immediate hook",
     "virality_score": 88,
-    "topic_niche": "crime_justice_karen | tech_ai_future | creator_internet_drama | money_career_scam | relationship_dating_drama | politics_society | gaming_industry | gameplay_callout | personal_routine | other",
-    "content_mode": "reaction_opinion | story_rant | gameplay_callout | chat_banter | stream_chatter",
+    "topic_niche": "crime_justice_karen | tech_ai_future | creator_internet_drama | comedy_humor | action_fight | family_drama_emotion | silent_visual_comedy | music_performance | money_career_scam | relationship_dating_drama | politics_society | gaming_industry | gameplay_callout | personal_routine | other",
+    "content_mode": "reaction_opinion | story_rant | cinematic_comedy | cinematic_action | cinematic_drama | physical_comedy | standup_bit | music_performance | gameplay_callout | chat_banter | stream_chatter",
+    "emotion_category": "comedy_incongruity | physical_comedy | action_climax | sadness_pathos | tension_confrontation | shock_outrage | wholesome_inspiration | debate_hot_take | music_performance | filler_skip",
+    "preserve_pauses": true,
+    "pragmatic_reasoning": "1-2 sentence PragCoT reasoning: literal vs intended meaning, visual/emotional payoff, and standalone clarity",
+    "window_summary": "Brief 1-sentence summary of what happened in this window for narrative continuity",
     "self_contained_score": 85,
     "hook_strength_score": 88,
     "debate_trigger_score": 82,
     "is_gameplay": false,
-    "action_archetype": "Visual action type e.g. Chair Jump / Screaming / Sister Banter",
+    "action_archetype": "Visual action type e.g. Chair Jump / Screaming / Fight Climax / Deadpan Gag",
     "censor_words": [],
     "reason": "Why this specific moment will explode in views"
   }}
@@ -779,12 +802,32 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
         logger.warning("AI moment detection failed for %s: %s", session.streamer_name, e)
         return []
 
+    # Update rolling narrative memory from the latest window summary
+    for m in reversed(candidate_moments):
+        ws = str(m.get("window_summary") or "").strip()
+        if ws:
+            session.rolling_context = ws[:400]
+            break
+
     generated_clips = []
     accepted_intervals: List[tuple[float, float]] = []
     window_dur_s = float(len(eligible_chunks) * 60) if eligible_chunks else 480.0
     carry_over_start_s: Optional[float] = None
     for moment in candidate_moments:
-        if bool(moment.get("is_gameplay", False)) or str(moment.get("content_mode") or "").strip().lower() == "gameplay_callout":
+        emotion_cat = str(moment.get("emotion_category") or "").strip().lower()
+        if emotion_cat == "filler_skip":
+            logger.info("Skipping filler_skip moment '%s' for %s", moment.get("hook_title"), session.streamer_name)
+            continue
+        if not matches_mood_filter(content_profile.mood_filter, emotion_cat):
+            logger.info(
+                "Skipping moment '%s' (emotion=%s) filtered out by mood_filter=%s",
+                moment.get("hook_title"), emotion_cat, content_profile.mood_filter,
+            )
+            continue
+        if (not content_profile.allow_gameplay) and (
+            bool(moment.get("is_gameplay", False))
+            or str(moment.get("content_mode") or "").strip().lower() == "gameplay_callout"
+        ):
             logger.info(
                 "Skipping gameplay clip '%s' for %s (gameplay clipping disabled)",
                 moment.get("hook_title"),
@@ -835,17 +878,30 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
 
         sensory_metrics: Dict[str, Any] = {}
         try:
-            sensory_metrics, facecam_metrics, prosody_metrics = await asyncio.gather(
-                asyncio.to_thread(
-                    SensoryAnalyzer.analyze_sensory_features,
-                    str(merged_video),
-                    start_s,
-                    min(10.0, duration),
-                    str(merged_audio),
-                ),
-                asyncio.to_thread(analyze_facecam_arousal, merged_video, start_s, min(60.0, duration)),
-                asyncio.to_thread(analyze_audio_prosody, merged_audio, start_s, min(60.0, duration)),
-            )
+            if window_has_audio and merged_audio.exists():
+                sensory_metrics, facecam_metrics, prosody_metrics = await asyncio.gather(
+                    asyncio.to_thread(
+                        SensoryAnalyzer.analyze_sensory_features,
+                        str(merged_video),
+                        start_s,
+                        min(10.0, duration),
+                        str(merged_audio),
+                    ),
+                    asyncio.to_thread(analyze_facecam_arousal, merged_video, start_s, min(60.0, duration)),
+                    asyncio.to_thread(analyze_audio_prosody, merged_audio, start_s, min(60.0, duration)),
+                )
+            else:
+                sensory_metrics, facecam_metrics = await asyncio.gather(
+                    asyncio.to_thread(
+                        SensoryAnalyzer.analyze_sensory_features,
+                        str(merged_video),
+                        start_s,
+                        min(10.0, duration),
+                        None,
+                    ),
+                    asyncio.to_thread(analyze_facecam_arousal, merged_video, start_s, min(60.0, duration)),
+                )
+                prosody_metrics = {"prosody_score": 50.0, "engine": "silent_skip"}
             if sensory_metrics.get("is_passive_dead_air", False):
                 logger.info(
                     "Low sensory moment for %s (motion=%.1f, flux=%.1f); keeping and scoring anyway",
@@ -872,6 +928,8 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
                     self_contained_score=moment.get("self_contained_score"),
                     hook_strength_score=moment.get("hook_strength_score"),
                     debate_trigger_score=moment.get("debate_trigger_score"),
+                    media_mode=content_profile.mode,
+                    emotion_category=emotion_cat or None,
                 )
                 if script_eval.get("chat_dependent") or script_eval["score"] < 55:
                     logger.info(
@@ -886,7 +944,10 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
             sensory_score = sensory_metrics.get("composite_sensory_score", 50.0)
             facecam_score = float(facecam_metrics.get("facecam_arousal_score", 50.0))
             prosody_score = float(prosody_metrics.get("prosody_score", 50.0))
-            multimodal_sensory = (facecam_score * 0.45) + (prosody_score * 0.35) + (sensory_score * 0.20)
+            if window_has_audio:
+                multimodal_sensory = (facecam_score * 0.45) + (prosody_score * 0.35) + (sensory_score * 0.20)
+            else:
+                multimodal_sensory = (facecam_score * 0.65) + (sensory_score * 0.35)
 
             sc_s = moment.get("self_contained_score")
             hs_s = moment.get("hook_strength_score")
@@ -903,9 +964,14 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
                 calibrated_score = int(round((semantic_ai * 0.38) + (script_eval["score"] * 0.27) + (multimodal_sensory * 0.20) + (chat_score * 0.15) + channel_bonus))
             elif script_eval is not None:
                 calibrated_score = int(round((semantic_ai * 0.42) + (script_eval["score"] * 0.33) + (multimodal_sensory * 0.25) + channel_bonus))
+            elif emotion_cat in PACE_EXEMPT_EMOTIONS or content_profile.ignore_pace_penalty:
+                calibrated_score = int(round((semantic_ai * 0.65) + (multimodal_sensory * 0.35) + channel_bonus))
             else:
                 calibrated_score = int(round((semantic_ai * 0.60) + (multimodal_sensory * 0.40) + channel_bonus))
-            if bool(moment.get("is_gameplay", False)) or str(moment.get("content_mode") or "").lower() in ("gameplay_callout", "stream_chatter"):
+            if (not content_profile.allow_gameplay) and (
+                bool(moment.get("is_gameplay", False))
+                or str(moment.get("content_mode") or "").lower() in ("gameplay_callout", "stream_chatter")
+            ):
                 calibrated_score -= 20
             score = min(100, max(0, calibrated_score))
             moment["virality_score"] = score
@@ -967,43 +1033,57 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
             "-ss", str(start_s), "-to", str(end_s),
             "-i", str(merged_video),
             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
-            "-c:a", "aac", "-b:a", "192k",
+        ]
+        if window_has_audio:
+            extract_cmd.extend(["-c:a", "aac", "-b:a", "192k"])
+        extract_cmd.extend([
             "-pix_fmt", "yuv420p",
             "-avoid_negative_ts", "make_zero",
             "-fflags", "+genpts",
             str(temp_source),
-        ]
+        ])
         await asyncio.to_thread(
             subprocess.run, extract_cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
         )
 
-        # Auto jump-cut silence removal (>0.45s dead-air gaps) directly from merged_audio + subtitle timestamp remapping
+        # Pause-preserving auto jump-cuts (disabled for comedy/drama/action/silent/music)
         clip_segments = segments
         clip_end_s = end_s
         has_audio = await asyncio.to_thread(ffprobe_has_audio, temp_source)
-        try:
-            keep_intervals = await asyncio.to_thread(
-                compute_keep_intervals,
-                merged_audio,
-                duration,
-                offset_s=start_s,
-                read_duration_s=duration,
+        preserve_pauses = bool(moment.get("preserve_pauses", False))
+        applied_keep_intervals: Optional[List[Tuple[float, float]]] = None
+        if should_apply_jump_cuts(content_profile, has_audio, emotion_cat or None, preserve_pauses):
+            try:
+                keep_intervals = await asyncio.to_thread(
+                    compute_keep_intervals,
+                    merged_audio,
+                    duration,
+                    min_silence_s=content_profile.jump_cut_min_silence_s,
+                    offset_s=start_s,
+                    read_duration_s=duration,
+                    preserve_beats=True,
+                )
+                if len(keep_intervals) > 1:
+                    jc_source = analysis_dir / f"source_jc_{clip_id[:8]}.mp4"
+                    ok = await asyncio.to_thread(apply_jump_cuts_ffmpeg, temp_source, jc_source, keep_intervals, has_audio)
+                    if ok:
+                        jc_source.replace(temp_source)
+                        clip_segments = remap_segments_for_keep_intervals(segments, start_s, end_s, keep_intervals)
+                        applied_keep_intervals = list(keep_intervals)
+                        new_dur = sum(e - s for s, e in keep_intervals)
+                        logger.info(
+                            "Applied %d pause-preserving jump-cuts for %s (%.1fs -> %.1fs)",
+                            len(keep_intervals) - 1, session.streamer_name, duration, new_dur,
+                        )
+                        duration = new_dur
+                        clip_end_s = start_s + new_dur
+            except Exception as jc_err:
+                logger.debug("Auto jump-cut skipped for %s: %s", session.streamer_name, jc_err)
+        else:
+            logger.debug(
+                "Jump-cuts preserved/skipped for %s (mode=%s, emotion=%s, preserve_pauses=%s, has_audio=%s)",
+                session.streamer_name, content_profile.mode, emotion_cat, preserve_pauses, has_audio,
             )
-            if len(keep_intervals) > 1:
-                jc_source = analysis_dir / f"source_jc_{clip_id[:8]}.mp4"
-                ok = await asyncio.to_thread(apply_jump_cuts_ffmpeg, temp_source, jc_source, keep_intervals, has_audio)
-                if ok:
-                    jc_source.replace(temp_source)
-                    clip_segments = remap_segments_for_keep_intervals(segments, start_s, end_s, keep_intervals)
-                    new_dur = sum(e - s for s, e in keep_intervals)
-                    logger.info(
-                        "Applied %d auto jump-cuts for %s (%.1fs -> %.1fs)",
-                        len(keep_intervals) - 1, session.streamer_name, duration, new_dur,
-                    )
-                    duration = new_dur
-                    clip_end_s = start_s + new_dur
-        except Exception as jc_err:
-            logger.debug("Auto jump-cut skipped for %s: %s", session.streamer_name, jc_err)
 
         src_w, src_h = await asyncio.to_thread(ffprobe_video_size, temp_source)
         logger.info("Source video dimensions for %s: %dx%d", session.streamer_name, src_w, src_h)
@@ -1105,7 +1185,7 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
         else:
             face_verification["repaired"] = False
 
-        # Prepend 0-3.5s cold-open verdict hook + Cyan/White banner + whoosh SFX
+        # Prepend word-aligned cold-open hook (no on-screen title text) + whoosh SFX
         try:
             co_start_str = str(moment.get("cold_open_start") or "").strip()
             co_end_str = str(moment.get("cold_open_end") or "").strip()
@@ -1117,11 +1197,30 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
                 str(moment.get("cold_open_line2") or "").strip(),
                 extra_censor_phrases=extra_censor_words,
             )
-            if co_start_str and co_end_str and (co_l1 or co_l2):
+            if co_start_str and co_end_str:
                 co_abs_start = _to_sec(co_start_str)
                 co_abs_end = _to_sec(co_end_str)
                 rel_s = max(0.0, co_abs_start - start_s)
                 rel_e = min(duration, co_abs_end - start_s)
+                if applied_keep_intervals:
+                    # Map original-window times onto the jump-cut timeline
+                    rel_s = _map_clip_time(rel_s, applied_keep_intervals)
+                    rel_e = _map_clip_time(rel_e, applied_keep_intervals)
+                # MM:SS from the LLM is whole-second precision; snap to real Whisper word boundaries
+                clip_words = collect_clip_words(clip_segments, start_s, duration)
+                snapped = snap_hook_to_words(
+                    clip_words, rel_s, rel_e, duration,
+                    hook_text=str(moment.get("cold_open_text") or "").strip() or None,
+                )
+                if snapped is None:
+                    logger.info("Skipping cold-open for %s: no word-aligned hook boundary found", clip_dest.name)
+                    rel_s, rel_e = 0.0, 0.0
+                else:
+                    logger.info(
+                        "Snapped cold-open for %s from %.2f-%.2fs to word boundaries %.2f-%.2fs",
+                        clip_dest.name, max(0.0, co_abs_start - start_s), max(0.0, co_abs_end - start_s), snapped[0], snapped[1],
+                    )
+                    rel_s, rel_e = snapped
                 if rel_e - rel_s >= 1.2:
                     stitched = await asyncio.to_thread(
                         _apply_cold_open_hook_and_sfx,
@@ -1133,7 +1232,7 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
                         co_l2,
                     )
                     if stitched:
-                        logger.info("Applied cold-open hook + banner + SFX to %s (%.2fs)", clip_dest.name, rel_e - rel_s)
+                        logger.info("Applied cold-open hook (no title text) + SFX to %s (%.2fs)", clip_dest.name, rel_e - rel_s)
         except Exception as co_exc:
             logger.warning("Skipping cold-open hook for %s: %s", clip_dest.name, co_exc)
 
@@ -1190,6 +1289,11 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
             "tags": streamer_tags,
             "streamer": session.streamer_name,
             "platform": session.platform,
+            "media_mode": content_profile.mode,
+            "emotion_category": emotion_cat or None,
+            "pragmatic_reasoning": moment.get("pragmatic_reasoning"),
+            "preserve_pauses": preserve_pauses,
+            "has_audio": has_audio,
             "is_gameplay": bool(moment.get("is_gameplay", False)),
             "thumbnail_hook": thumbnail_hook_clean,
             "clip_transcript": clip_transcript,

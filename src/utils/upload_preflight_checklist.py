@@ -119,6 +119,12 @@ def run_preflight(
                                f"{file_size:,} bytes"))
 
     # 1c & 1d. Has video stream + Has audio stream + duration
+    meta = clip.get("workflow_meta") or {}
+    is_intentional_silent = (
+        str(meta.get("media_mode") or "").lower() == "silent"
+        or str(meta.get("emotion_category") or "").lower() == "physical_comedy"
+        or bool(meta.get("allow_silent_upload", False))
+    )
     probe = _probe_video(file_path)
     has_video = False
     has_audio = False
@@ -143,8 +149,13 @@ def run_preflight(
 
     results.append(CheckResult("File Integrity", "Has video stream", has_video,
                                "video track found" if has_video else "NO VIDEO TRACK"))
-    results.append(CheckResult("File Integrity", "Has audio stream", has_audio,
-                               "audio track found" if has_audio else "NO AUDIO TRACK — zero-audio clips must never upload"))
+    audio_ok = has_audio or is_intentional_silent
+    audio_detail = (
+        "audio track found"
+        if has_audio
+        else ("silent/visual-only clip — audio optional" if is_intentional_silent else "NO AUDIO TRACK — zero-audio clips must never upload")
+    )
+    results.append(CheckResult("File Integrity", "Has audio stream", audio_ok, audio_detail))
 
     # ═══════════════════════════════════════════════════════════════════
     # SECTION 2: Duration
@@ -236,7 +247,6 @@ def run_preflight(
     # SECTION 9 (partial): DB cross-check
     # ═══════════════════════════════════════════════════════════════════
 
-    meta = clip.get("workflow_meta") or {}
     already_uploaded = str(meta.get("uploaded", "")).lower() == "true"
     results.append(CheckResult("No Duplicates", "DB workflow_meta.uploaded is not true", not already_uploaded,
                                "not uploaded yet" if not already_uploaded else "ALREADY MARKED UPLOADED — skip"))
@@ -257,6 +267,9 @@ def run_preflight(
             title=title,
             description=description,
             sensory_passed=sensory_ok if isinstance(sensory_ok, bool) else None,
+            content_mode=meta.get("content_mode"),
+            media_mode=meta.get("media_mode"),
+            emotion_category=meta.get("emotion_category"),
         )
         script_ok = sv["score"] >= 65 or manual_priority
         results.append(

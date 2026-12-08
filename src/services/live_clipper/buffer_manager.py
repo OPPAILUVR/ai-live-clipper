@@ -72,6 +72,8 @@ class ActiveLiveSession:
     last_ai_call_time: float = 0.0
     clip_format: str = "40_60"
     validated_chunks: dict[str, tuple[int, int]] = field(default_factory=dict)
+    content_mode: str = "auto"
+    rolling_context: str = ""
 
 
 # Active background streaming sessions: streamer_id -> ActiveLiveSession

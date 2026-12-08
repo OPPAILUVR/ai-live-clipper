@@ -63,6 +63,11 @@ NICHE_TOPIC_HEAT_BONUS: Dict[str, float] = {
     "crime_justice_karen": 12.0,
     "tech_ai_future": 11.0,
     "creator_internet_drama": 8.0,
+    "comedy_humor": 7.0,
+    "action_fight": 7.0,
+    "family_drama_emotion": 6.0,
+    "silent_visual_comedy": 7.0,
+    "music_performance": 5.0,
     "money_career_scam": 5.0,
     "relationship_dating_drama": 4.0,
     "politics_society": 3.0,
@@ -135,6 +140,8 @@ def score_clip_script(
     self_contained_score: Optional[float] = None,
     hook_strength_score: Optional[float] = None,
     debate_trigger_score: Optional[float] = None,
+    media_mode: Optional[str] = None,
+    emotion_category: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Score a clip transcript + metadata using universal cross-niche patterns, semantic rubric, & topic heat."""
     clean = (transcript or "").strip()
@@ -146,11 +153,21 @@ def score_clip_script(
     lower_transcript = clean.lower()
     combined_text = f"{title} {description} {clean}".strip()
 
-    # 1. Base score + Pace score (sweet spot: 2.2 - 4.2 wps)
+    # 1. Base score + Pace score (sweet spot: 2.2 - 4.2 wps; pace-exempt for action/drama/silent/music)
     score = 42.0
+    mode_norm = (content_mode or "").strip().lower()
+    media_norm = (media_mode or "").strip().lower()
+    emo_norm = (emotion_category or "").strip().lower()
+    pace_exempt = (
+        media_norm in ("movie", "silent", "music")
+        or emo_norm in ("action_climax", "physical_comedy", "sadness_pathos", "tension_confrontation", "music_performance")
+        or mode_norm in ("cinematic_action", "cinematic_drama", "cinematic_comedy", "physical_comedy", "music_performance")
+    )
     if 2.2 <= pace_wps <= 4.2:
         pace_bonus = 16.0
     elif 1.6 <= pace_wps < 2.2 or 4.2 < pace_wps <= 5.0:
+        pace_bonus = 8.0
+    elif pace_exempt and pace_wps < 1.6:
         pace_bonus = 8.0
     else:
         pace_bonus = -6.0
@@ -174,7 +191,6 @@ def score_clip_script(
         score -= 12.0
 
     # 4. Cross-niche speech triggers (capped low so stray single words never override full-script context)
-    mode_norm = (content_mode or "").strip().lower()
     speech_signals: List[str] = []
     trigger_bonus = 0.0
     dominant_trigger = "none"
@@ -213,7 +229,16 @@ def score_clip_script(
         score -= 18.0
     elif mode_norm in ("chat_banter", "stream_chatter"):
         score -= 18.0
-    elif mode_norm in ("reaction_opinion", "story_rant"):
+    elif mode_norm in (
+        "reaction_opinion",
+        "story_rant",
+        "cinematic_comedy",
+        "cinematic_action",
+        "cinematic_drama",
+        "physical_comedy",
+        "standup_bit",
+        "music_performance",
+    ):
         score += 5.0
 
     if self_contained_score is not None and hook_strength_score is not None and debate_trigger_score is not None:
