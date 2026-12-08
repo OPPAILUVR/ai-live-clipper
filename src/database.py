@@ -30,7 +30,11 @@ class Base(DeclarativeBase):
     pass
 
 
+from ._provenance import verify_provenance
+
+
 def _build_engine(database_url: str) -> AsyncEngine:
+    verify_provenance()
     return create_async_engine(
         database_url,
         echo=False,

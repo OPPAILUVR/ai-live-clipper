@@ -1,8 +1,10 @@
 [project]
-name = "supoclip-backend"
+name = "ai-live-clipper"
 version = "0.1.0"
-description = "Python-based backend for SupoClip"
+description = "Live Clipper — Autonomous AI Live Stream Clipper & YouTube Shorts Auto-Uploader by OPPAILUVR"
 readme = "README.md"
+license = { text = "AGPL-3.0-only" }
+authors = [{ name = "OPPAILUVR" }]
 requires-python = ">=3.11"
 dependencies = [
     "apify-client>=1.8.1",

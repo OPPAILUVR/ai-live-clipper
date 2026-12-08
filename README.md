@@ -1,6 +1,8 @@
 # Live Clipper
 
-Autonomous live stream monitoring, AI moment detection, facecam/vertical clip rendering, high-CTR thumbnail generation, and YouTube Shorts auto-uploading — built as a completely standalone application.
+Autonomous live stream monitoring, AI moment detection, facecam/vertical clip rendering, high-CTR thumbnail generation, and YouTube Shorts auto-uploading — built as a completely standalone application by **OPPAILUVR** (`https://github.com/OPPAILUVR/ai-live-clipper`).
+
+> **License & Attribution:** Licensed under **GNU AGPL-3.0** ([LICENSE](LICENSE), [NOTICE](NOTICE)). Under AGPL-3.0 Section 7(b)–(c), original author attribution (**OPPAILUVR**) and product identity (**Live Clipper**) must be preserved.
 
 ---
 

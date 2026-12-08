@@ -12,9 +12,12 @@ from typing import Optional
 
 from sqlalchemy import text
 
+from src._provenance import verify_provenance
 from src.database import AsyncSessionLocal
 from src.services.live_stream_service import LiveStreamService
 from src.web_auth import ensure_auth_tables
+
+verify_provenance()
 
 
 async def _get_default_user_id() -> str:

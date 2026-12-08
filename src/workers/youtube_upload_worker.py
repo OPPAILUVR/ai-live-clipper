@@ -34,7 +34,10 @@ sys.path.insert(0, str(BACKEND_DIR))
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy import text
 
+from src._provenance import verify_provenance
 from src.services.youtube_headless_uploader import HeadlessYouTubeUploader
+
+verify_provenance()
 from src.utils.video_metadata import (
     strip_and_embed_video_metadata,
     get_streamer_tags,

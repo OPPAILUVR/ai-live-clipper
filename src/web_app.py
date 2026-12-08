@@ -15,6 +15,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ._provenance import AUTHOR_GITHUB, LICENSE_SPDX, PRODUCT_NAME, verify_provenance
 from .database import get_db
 from .services.live_stream_service import LiveStreamService
 from .web_auth import (
@@ -30,7 +31,16 @@ from .web_auth import (
 
 UI_PATH = Path(__file__).resolve().parent / "web_ui" / "index.html"
 
-app = FastAPI(title="Live Clipper", version="1.0.0")
+verify_provenance()
+app = FastAPI(title=f"{PRODUCT_NAME} by {AUTHOR_GITHUB}", version="1.0.0")
+
+
+@app.middleware("http")
+async def _provenance_header_middleware(request: Request, call_next):
+    verify_provenance()
+    response = await call_next(request)
+    response.headers["X-Powered-By"] = f"{PRODUCT_NAME} by {AUTHOR_GITHUB} ({LICENSE_SPDX})"
+    return response
 
 
 class RegisterBody(BaseModel):
@@ -418,6 +428,9 @@ async def get_system_status(
         "slot_minutes": next_slot_mins,
         "schedule_label": "2-1-1",
         "daily_target": 4,
+        "product": PRODUCT_NAME,
+        "author": AUTHOR_GITHUB,
+        "license": LICENSE_SPDX,
         "workers": workers,
     }
 

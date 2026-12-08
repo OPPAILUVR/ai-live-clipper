@@ -19,8 +19,11 @@ from typing import Any
 
 from sqlalchemy import text
 
+from .._provenance import verify_provenance
 from ..database import AsyncSessionLocal
 from ..services.live_stream_service import LiveStreamService
+
+verify_provenance()
 
 logger = logging.getLogger("live_stream_worker")
 
