@@ -805,7 +805,7 @@ This collective intelligence is derived from 500+ top-performing clips across al
 
 6. TOPIC SHIFT & NARRATIVE BOUNDARY DETECTION (ONE TOPIC = ONE CLIP):
    - Detect distinct topic boundaries from introduction to conclusive verdict without bleeding unrelated prior chatter.
-   - CRITICAL: It is NOT compulsory to return multiple clips. If the entire window is about ONE video, tweet, or topic, return ONLY 1 complete clip! NEVER split one reaction or rant into 2 or 3 clips. Only return a 2nd/3rd clip if the streamer clearly finishes the first topic and switches to a completely unrelated video/story.
+   - CRITICAL: It is NOT compulsory to return multiple clips. If the entire window is about ONE video, tweet, or topic, return ONLY 1 complete clip! NEVER split one reaction or rant into multiple clips. Return as many clips as there are genuinely distinct, completed topics/moments — only add another clip when the streamer/video clearly finishes the previous topic and switches to an unrelated one.
    - CROSS-WINDOW CARRY-OVER: If a new reaction/video begins in the last ~90 seconds of this window and is STILL ONGOING at the end of the window, DO NOT return an incomplete/truncated clip for it — stop at the previous finished topic so the next batch captures all of the new reaction cleanly from start to finish!
 
 7. EVERGREEN WHAT-TO-CLIP vs WHAT-TO-SKIP RULES (PRAGMATIC & MULTIMODAL REASONING - PragCoT):
@@ -1460,8 +1460,6 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
         if clip_transcript:
             recent_clip_texts.append(clip_transcript)
         generated_clips.append({"clip_id": clip_id, "filename": clip_filename, **moment})
-        if len(generated_clips) >= 3:
-            break
 
     # Advance watermark cleanly so any reaction starting after the last clip (or carried over from window end) stays in the next batch
     if eligible_chunks:
