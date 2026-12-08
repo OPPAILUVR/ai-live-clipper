@@ -62,6 +62,85 @@ def _content_words(text: str) -> List[str]:
     return [w for w in re.findall(r"[a-z0-9']+", (text or "").lower()) if len(w) > 2 and w not in _DEDUP_STOPWORDS]
 
 
+def _repair_unescaped_inner_quotes(obj_str: str) -> str:
+    """Escape or convert stray unescaped double quotes inside JSON string values on a line-by-line basis."""
+    fixed_lines: List[str] = []
+    for line in obj_str.splitlines():
+        m = re.match(r'^(\s*"[^"]+"\s*:\s*")(.*)(",?\s*)$', line)
+        if m:
+            prefix, val, suffix = m.groups()
+            val_fixed = re.sub(r'(?<!\\)"', "'", val)
+            fixed_lines.append(f"{prefix}{val_fixed}{suffix}")
+        else:
+            fixed_lines.append(line)
+    return "\n".join(fixed_lines)
+
+
+def _parse_candidate_moments_json(raw_text: str) -> List[Dict[str, Any]]:
+    """Parse AI moment JSON with instant (<1ms) local repair & per-object recovery."""
+    if not raw_text:
+        return []
+    cleaned = re.sub(r"```(?:json)?", "", raw_text, flags=re.IGNORECASE).replace("```", "").strip()
+    json_match = re.search(r"\[\s*\{.*\}\s*\]", cleaned, re.DOTALL)
+    blob = json_match.group(0) if json_match else cleaned
+
+    # Fast path
+    try:
+        parsed = json.loads(blob)
+        if isinstance(parsed, list):
+            return [x for x in parsed if isinstance(x, dict)]
+    except Exception:
+        pass
+
+    # Local Repair A: curly quotes + trailing commas
+    norm = blob.replace("\u201c", "'").replace("\u201d", "'").replace("\u2018", "'").replace("\u2019", "'")
+    norm = re.sub(r",\s*([}\]])", r"\1", norm)
+    try:
+        parsed = json.loads(norm)
+        if isinstance(parsed, list):
+            return [x for x in parsed if isinstance(x, dict)]
+    except Exception:
+        pass
+
+    # Local Repair B: per-object extraction + inner-quote repair so one bad object never drops siblings
+    recovered: List[Dict[str, Any]] = []
+    depth = 0
+    in_str = False
+    esc = False
+    obj_start = -1
+    for i, ch in enumerate(norm):
+        if esc:
+            esc = False
+            continue
+        if ch == "\\" and in_str:
+            esc = True
+            continue
+        if ch == '"':
+            in_str = not in_str
+            continue
+        if in_str:
+            continue
+        if ch == "{":
+            if depth == 0:
+                obj_start = i
+            depth += 1
+        elif ch == "}":
+            if depth > 0:
+                depth -= 1
+                if depth == 0 and obj_start != -1:
+                    chunk = norm[obj_start : i + 1]
+                    obj_start = -1
+                    for candidate in (chunk, _repair_unescaped_inner_quotes(chunk)):
+                        try:
+                            obj = json.loads(candidate)
+                            if isinstance(obj, dict):
+                                recovered.append(obj)
+                                break
+                        except Exception:
+                            continue
+    return recovered
+
+
 def _is_duplicate_transcript(candidate_text: str, recent_texts: List[str], word_thresh: float = 0.35, gram_thresh: float = 0.20) -> bool:
     """Return True if candidate_text substantially overlaps any recently clipped transcript."""
     cand_words = _content_words(candidate_text)
@@ -778,25 +857,41 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
     "reason": "Why this specific moment will explode in views"
   }}
 ]
-(Set "is_gameplay" to true if the streamer is actively playing a video game during this moment, or false if it is Just Chatting / IRL / commentary / reacting without active gameplay. ALWAYS read and judge the FULL transcript context of the moment from start to finish — never classify a topic or score virality from isolated words. Set "censor_words" to [] for normal clips; ONLY list exact spoken words/phrases in this moment if they pose a YouTube Child Safety, self-harm, or severe policy-strike risk in context — never list innocent age/family words in harmless context. STRICT "SO WHAT?" TEST: If the streamer is just talking about their own daily schedule, personal routine, eating dinner, taking calls, stream plans, or mundane life updates with NO external controversy, viral conflict, or universally relatable argument, classify content_mode="stream_chatter" and score virality_score <= 45 and self_contained_score <= 40. Score routine gameplay callouts "gameplay_callout" <= 55; reserve 80+ ONLY for self-contained reaction/opinion/story moments with a clear viral payoff.)
+(Set "is_gameplay" to true if the streamer is actively playing a video game during this moment, or false if it is Just Chatting / IRL / commentary / reacting without active gameplay. ALWAYS read and judge the FULL transcript context of the moment from start to finish — never classify a topic or score virality from isolated words. Set "censor_words" to [] for normal clips; ONLY list exact spoken words/phrases in this moment if they pose a YouTube Child Safety, self-harm, or severe policy-strike risk in context — never list innocent age/family words in harmless context. STRICT "SO WHAT?" TEST: If the streamer is just talking about their own daily schedule, personal routine, eating dinner, taking calls, stream plans, or mundane life updates with NO external controversy, viral conflict, or universally relatable argument, classify content_mode="stream_chatter" and score virality_score <= 45 and self_contained_score <= 40. Score routine gameplay callouts "gameplay_callout" <= 55; reserve 80+ ONLY for self-contained reaction/opinion/story moments with a clear viral payoff. JSON SYNTAX RULE: NEVER use unescaped double quotes (") inside any string value — always use single quotes (') for quoted speech.)
 """
 
     session.last_ai_call_time = time.time()
     agent = AntigravityDirectModel(model_name="antigravity:gemini-1.5-flash")
-    try:
-        ai_resp = await agent.request(prompt)
-        raw_text = ""
-        for p in getattr(ai_resp, "parts", []):
-            if hasattr(p, "content") and p.content:
-                raw_text = p.content
-                break
-        if not raw_text:
-            raw_text = str(ai_resp)
 
-        json_match = re.search(r"\[\s*\{.*\}\s*\]", raw_text, re.DOTALL)
-        if not json_match:
+    def _extract_resp_text(resp_obj: Any) -> str:
+        for p in getattr(resp_obj, "parts", []):
+            if hasattr(p, "content") and p.content:
+                return str(p.content)
+        return str(resp_obj or "")
+
+    candidate_moments: List[Dict[str, Any]] = []
+    try:
+        ai_resp = await asyncio.wait_for(agent.request(prompt), timeout=90.0)
+        raw_text = _extract_resp_text(ai_resp)
+        candidate_moments = _parse_candidate_moments_json(raw_text)
+
+        # Bounded single retry (max 1, hard 45s timeout) only if local repair recovered 0 moments
+        if not candidate_moments and "{" in raw_text:
+            logger.warning("Initial AI JSON malformed for %s; running single bounded retry (45s timeout)...", session.streamer_name)
+            fix_prompt = (
+                "Re-emit ONLY a valid JSON array of clip objects from your previous analysis. "
+                "CRITICAL: Replace all inner double quotes inside string values with single quotes ('). "
+                "Return ONLY raw JSON starting with [ and ending with ].\n\n"
+                f"PREVIOUS OUTPUT:\n{raw_text[:6000]}"
+            )
+            retry_resp = await asyncio.wait_for(agent.request(fix_prompt), timeout=45.0)
+            candidate_moments = _parse_candidate_moments_json(_extract_resp_text(retry_resp))
+
+        if not candidate_moments:
             return []
-        candidate_moments = json.loads(json_match.group(0))
+    except asyncio.TimeoutError:
+        logger.warning("AI moment detection timed out for %s; skipping window cleanly", session.streamer_name)
+        return []
     except Exception as e:
         logger.warning("AI moment detection failed for %s: %s", session.streamer_name, e)
         return []

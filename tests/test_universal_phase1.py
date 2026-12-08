@@ -23,6 +23,7 @@ from src.services.live_clipper.content_router import (
 )
 from src.services.live_clipper.hook_boundary import snap_hook_to_words
 from src.services.live_clipper.jump_cut_editor import compute_keep_intervals
+from src.services.live_clipper.moment_evaluator import _parse_candidate_moments_json
 from src.utils.script_virality_scorer import score_clip_script
 from src.utils.upload_preflight_checklist import run_preflight
 
@@ -120,6 +121,32 @@ def test_hook_snaps_to_word_boundaries() -> None:
     assert s3 <= 10.30 and e3 >= 12.70, (s3, e3)
 
 
+def test_json_repair_recovers_malformed_moments() -> None:
+    # 1. Trailing comma + curly quotes
+    curly_raw = '[{"hook_title": "Test \u201cQuote\u201d \ud83d\ude2d", "virality_score": 82,},]'
+    res1 = _parse_candidate_moments_json(curly_raw)
+    assert len(res1) == 1 and res1[0]["virality_score"] == 82, f"Curly/trailing-comma repair failed: {res1}"
+
+    # 2. Stray unescaped double quotes inside a string value (Expecting ',' delimiter)
+    broken_inner = '''[
+      {
+        "hook_title": "Good Clip 1 😭",
+        "virality_score": 85,
+        "reason": "He said "no way" and everyone laughed"
+      },
+      {
+        "hook_title": "Good Clip 2 😭",
+        "virality_score": 80,
+        "reason": "Clean second clip"
+      }
+    ]'''
+    res2 = _parse_candidate_moments_json(broken_inner)
+    assert len(res2) == 2, f"Expected both moments recovered, got: {res2}"
+
+    # 3. Completely invalid non-JSON text returns [] cleanly
+    assert _parse_candidate_moments_json("Sorry, I cannot process that.") == []
+
+
 def test_jump_cut_pause_preservation() -> None:
     sr = 16000
     # 12s tone -> 0.6s pause (MUST be preserved) -> 10s tone -> 2.5s dead air (MUST be cut) -> 12s tone
@@ -203,6 +230,7 @@ def main() -> None:
     test_content_router()
     test_virality_scorer_genre_awareness()
     test_hook_snaps_to_word_boundaries()
+    test_json_repair_recovers_malformed_moments()
     test_jump_cut_pause_preservation()
     test_preflight_silent_vs_broken_live()
     print("ALL PHASE 1 TESTS PASSED")
