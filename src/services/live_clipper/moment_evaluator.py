@@ -24,7 +24,6 @@ from ...utils.motion_analyzer import analyze_visual_actions
 from ...utils.script_virality_scorer import score_clip_script
 from ...utils.sensory_analyzer import SensoryAnalyzer
 from ...utils.video_metadata import get_streamer_tags, strip_and_embed_video_metadata
-from ..thumbnail_generator import generate_viral_thumbnail
 from .analytics_calibrator import get_channel_calibration_bonus, refresh_channel_calibration_if_stale
 from .buffer_manager import (
     CLIPS_DIR,
@@ -1265,16 +1264,8 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
         except Exception as meta_err:
             logger.warning("Metadata embedding failed for %s: %s", clip_dest.name, meta_err)
 
+        # Thumbnails are generated on-demand in youtube_upload_worker only for clips selected for YouTube upload.
         thumb_dest = None
-        try:
-            thumb_dest = generate_viral_thumbnail(
-                video_path=clip_dest,
-                hook_title=thumbnail_hook_clean,
-                streamer_name=session.streamer_name,
-            )
-            logger.info("Generated high-CTR viral thumbnail for clip %s: %s", clip_id, thumb_dest.name)
-        except Exception as th_err:
-            logger.warning("Thumbnail generation notice for %s: %s", clip_dest.name, th_err)
 
         order_res = await db.execute(
             text("SELECT COALESCE(MAX(clip_order), 0) + 1 FROM generated_clips WHERE task_id = :task_id"),

@@ -2049,7 +2049,9 @@
           <div class="poster" onclick="${c.video_url ? `openModal('${esc(c.id)}')` : ""}">
             ${c.thumb_url
               ? `<img src="${esc(c.thumb_url)}" loading="lazy" alt="" />`
-              : `<div style="height:100%;display:grid;place-items:center;color:var(--text-muted);font-size:var(--fs-xs);">${c.video_url ? "Ready for Preview" : "Pruned Post-Upload"}</div>`}
+              : (c.video_url
+                  ? `<video src="${esc(c.video_url)}#t=1.0" muted playsinline preload="metadata" style="width:100%;height:100%;object-fit:cover;pointer-events:none;"></video>`
+                  : `<div style="height:100%;display:grid;place-items:center;color:var(--text-muted);font-size:var(--fs-xs);">Pruned Post-Upload</div>`)}
             <div class="poster-scrim"></div>
             <div class="poster-top">
               <span class="streamer-tag">${esc(c.streamer)}</span>

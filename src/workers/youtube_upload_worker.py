@@ -450,9 +450,10 @@ class YouTubeUploadWorker:
 
         if not thumb_path:
             try:
+                thumb_hook = (clip.get("workflow_meta") or {}).get("thumbnail_hook") or title
                 thumb_path = generate_viral_thumbnail(
                     video_path=file_path,
-                    hook_title=title,
+                    hook_title=thumb_hook,
                     streamer_name=streamer_name,
                 )
                 logger.info("Generated high-CTR viral thumbnail: %s", thumb_path.name)
@@ -512,6 +513,7 @@ class YouTubeUploadWorker:
                     {
                         "youtube_title": title,
                         "youtube_url": video_url,
+                        "thumbnail_path": str(thumb_path) if thumb_path else None,
                         "published_at": datetime.now(timezone.utc).isoformat(),
                         "verified_public": True,
                         "upload_slot": slot_id,
