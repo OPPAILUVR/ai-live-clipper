@@ -26,7 +26,7 @@ from sqlalchemy import text
 PROFILE_DIR = BACKEND_DIR / "browser_data" / "youtube_profile"
 COOKIES_FILE = BACKEND_DIR / "browser_data" / "youtube_cookies.json"
 STATE_FILE = BACKEND_DIR / "browser_data" / "storage_state.json"
-DB_URL = "postgresql+asyncpg://luv@localhost:5432/live_clipper"
+DB_URL = os.environ.get("DATABASE_URL", "postgresql+asyncpg://postgres:postgres@localhost:5432/live_clipper")
 
 def bring_to_front():
     try:

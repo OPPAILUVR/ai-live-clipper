@@ -39,7 +39,7 @@
 - **NO `#` hashtags inside YouTube descriptions** (keep `#shorts` strictly at the end of the title).
 - **NO AI analysis text / hype scores in descriptions** (no *"Opens directly on high tension..."*).
 - **NO abandoned drafts** in YouTube Studio.
-- **NO blocked streamers** (`botez`, `jynxzi`, `adinross`).
+- **NO blocked streamers** (any handle configured in `BLOCKED_STREAMERS` in `.env`).
 - **NO copyright-claimed trailers/music segments** (`copyright_claim=true` stays blocked).
 - **NO dead-air pre-rolls**, **NO zero-audio files**, **NO clips < 30s or > 180s**.
 - **NO duplicate titles** on the channel.

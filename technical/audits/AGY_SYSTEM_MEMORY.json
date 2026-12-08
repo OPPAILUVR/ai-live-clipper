@@ -67,9 +67,9 @@
     },
     "youtube_distribution": {
       "publishing_cadence": {
-        "policy": "2_2_2_PEAK_VIRALITY_SLOTS",
+        "policy": "2_1_1_PEAK_VIRALITY_SLOTS",
         "target_audience": "US & Canada (EST timezone)",
-        "daily_target_videos": 6,
+        "daily_target_videos": 4,
         "slots": {
           "slot_1_early_morning": {
             "window": "05:30 - 07:00 EST",
@@ -78,12 +78,12 @@
           },
           "slot_2_midday_lunch": {
             "window": "13:00 - 14:30 EST",
-            "videos_to_upload": 2,
+            "videos_to_upload": 1,
             "spacing_minutes": 35
           },
           "slot_3_prime_night": {
             "window": "22:00 - 23:30 EST",
-            "videos_to_upload": 2,
+            "videos_to_upload": 1,
             "spacing_minutes": 35
           }
         },
@@ -118,7 +118,7 @@
       },
       "worker_2_youtube_uploader": {
         "module": "src.workers.youtube_upload_worker",
-        "responsibility": "Dedicated YouTube uploader enforcing 2-2-2 EST prime-time slots (35-min gap), Pre-Flight Validator, Zero-Drafts Audit Watchdog (3h), 10GB/48h pruning, and 24h+ Performance Tracker."
+        "responsibility": "Dedicated YouTube uploader enforcing 2-1-1 EST prime-time slots (35-min gap), Pre-Flight Validator, Zero-Drafts Audit Watchdog (3h), 10GB/48h pruning, and 24h+ Performance Tracker."
       },
       "worker_3_web_dashboard": {
         "module": "uvicorn src.web_app:app --port 8090",
@@ -132,15 +132,15 @@
     },
     "credential_protection": {
       "protected_paths": [
-        "backend/browser_data/youtube_cookies.json",
-        "backend/browser_data/youtube_profile"
+        "browser_data/youtube_cookies.json",
+        "browser_data/youtube_profile"
       ],
       "policy": "NEVER_DELETE_OR_OVERWRITE_WITHOUT_USER_CONSENT"
     }
   },
   "performance_feedback_loop": {
-    "last_audit_at": "2026-11-25T04:45:00.525290+00:00",
-    "total_audited_clips": 23,
+    "last_audit_at": "2026-12-08T10:38:26.530169+00:00",
+    "total_audited_clips": 0,
     "breakout_winners": [],
     "view_jail_30k_pool": [],
     "dead_zone_under_5k": [],
@@ -150,11 +150,11 @@
       "facial_reaction_weight": 0.2
     }
   },
-  "last_system_audit": "2026-11-25T04:44:54.591232+00:00",
-  "last_audit_status": "PASS",
+  "last_system_audit": null,
+  "last_audit_status": "PENDING",
   "audit_summary": {
     "workers": true,
-    "storage_gb": 3.14,
+    "storage_gb": 0.0,
     "drafts_in_studio": 0
   }
 }

@@ -91,7 +91,7 @@ Selection happens **dynamically at upload time** (after the 35-min gap finishes)
 - **NO abandoned Drafts in YouTube Studio** — failed uploads are discarded; any leftover `Draft` is automatically purged by the 3-hour Audit Watchdog.
 - **NO dead-air Frame-0 pre-rolls** — the opening `0.0–1.5s` must start on peak action/speech/emotion (`frame0_motion_threshold` & `acoustic_flux_threshold`).
 - **NO zero-audio clips, files `< 30s`, or files `> 180s`**.
-- **NO duplicate titles** or unapproved/blocked streamers (`botez`, `jynxzi`, `adinross`).
+- **NO duplicate titles** or blocked streamers (any handle configured in `BLOCKED_STREAMERS` in `.env`).
 
 See [UPLOAD_CHECKLIST.md](technical/guides/UPLOAD_CHECKLIST.md) and [SYSTEM_MASTER_CHECKLIST.md](technical/audits/SYSTEM_MASTER_CHECKLIST.md) for the complete item-by-item gatekeeper rules.
 
@@ -101,7 +101,7 @@ See [UPLOAD_CHECKLIST.md](technical/guides/UPLOAD_CHECKLIST.md) and [SYSTEM_MAST
 
 - **Research Library (`research/`):** All empirical studies (`viral_clipper_master_study.md`, `universal_multimodal_virality_matrix.md`, `master_multimodal_viral_synthesis.md`, `cutting_skill_mastery_and_transcript_analysis.md`, `ronald_view_jail_study/`, `asmongold_commentary_study/`, `gta_study/`, `high_ctr_9_16_thumbnail_engine.md`, `youtube_upload_time_analysis.md`, `upload_checklist.md`).
 - **Audits & Calibration (`technical/audits/` & `src/data/`):** `SYSTEM_MASTER_CHECKLIST.json`, `AGY_SYSTEM_MEMORY.json`, `SYSTEM_AUDIT_LOG.json`, `ground_truth_calibration_matrix.json`.
-- **Scripts (`scripts/`):** `setup_youtube_auth.py`, `open_headed_browser.py`, `complete_youtube_upload.py`, `delete_drafts_batch.py`, `fix_duplicate_titles.py`, `retrofit_all_descriptions.py`, `maintenance/*`.
+- **Scripts (`scripts/`):** `setup_youtube_auth.py`, `open_headed_browser.py`, `complete_security_check.py`, `prepare_clip_for_youtube.py`, `fix_duplicate_titles.py`, `retrofit_all_descriptions.py`.
 
 ---
 

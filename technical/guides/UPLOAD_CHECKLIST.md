@@ -44,10 +44,10 @@ If any check fails, the clip is **held locally** and the failure is logged. No v
 - [ ] **High-CTR 9:16 Thumbnail generated** — YuNet DNN face-aware peak-emotion climax frame selection (15%–85% window), Polar White + Electric Yellow Impact bold typography, dark stroke & drop shadow, cinematic contrast gradient backing, curved neon arrow, red reaction badge (`1080x1920`).
 - [ ] **Thumbnail was attached** — uploaded directly to YouTube Studio before publishing.
 
-## 6. Allowed & Blocked Streamers
+## 6. Allowed & Blocked Streamers (User-Configurable)
 
-- [ ] **Approved or actively monitored** — `ishowspeed`, `asmong`, `asmongold`, `kai`, `kaicenat`, `caseoh`, `caseoh_`, `xqc`, `xqcow`, `nick`, `nickeh30`, or active DB streamer.
-- [ ] **Blocked streamers rejected** — `botez`, `jynxzi`, `adinross` are rejected.
+- [ ] **Active or approved streamer** — any active streamer added in Live Studio (or listed in optional `APPROVED_STREAMERS` in `.env`).
+- [ ] **Blocked streamers rejected** — any streamer handle/name listed in optional `BLOCKED_STREAMERS` in `.env` is rejected.
 
 ## 7. Visibility & Zero-Drafts Policy
 

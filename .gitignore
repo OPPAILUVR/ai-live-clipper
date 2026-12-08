@@ -3,8 +3,15 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
+src/*.egg-info/
 .pytest_cache/
 .coverage
+
+# Local Runtime Tools & DB
+.pgdata/
+.tools/
+.uv-python/
+.worker_pids
 
 # Environment & Secrets
 .env

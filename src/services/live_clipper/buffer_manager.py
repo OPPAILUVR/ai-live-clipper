@@ -300,7 +300,7 @@ def cleanup_orphaned_buffers(max_age_hours: int = 48) -> int:
 
         public_dir = BACKEND_DIR.parent / "frontend" / "public"
         if public_dir.exists():
-            for pat in ("asmon_*.mp4", "caseoh_*.mp4", "test_*.mp4"):
+            for pat in ("test_*.mp4",):
                 for fpath in public_dir.glob(pat):
                     try:
                         if fpath.stat().st_mtime < cutoff_ts:
