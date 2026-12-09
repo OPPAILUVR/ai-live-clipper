@@ -6,6 +6,7 @@ and NO file-dialog popups, allowing the user to use their Mac completely freely.
 """
 
 import os
+import re
 import sys
 import json
 import asyncio
