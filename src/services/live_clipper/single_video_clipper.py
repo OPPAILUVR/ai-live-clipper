@@ -16,7 +16,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...database import AsyncSessionLocal
-from .buffer_manager import ActiveLiveSession, BACKEND_DIR, _ffmpeg_path
+from .buffer_manager import ActiveLiveSession, BACKEND_DIR, _ffmpeg_path, _is_valid_mp4
 from .cookies_and_probe import get_youtube_cookies_file
 from .moment_evaluator import evaluate_buffer_for_moments
 
@@ -203,14 +203,14 @@ def _segment_video_chunks(source_mp4: Path, chunks_dir: Path) -> List[Path]:
     ]
     res = subprocess.run(copy_cmd, capture_output=True, text=True, timeout=600)
     chunks = sorted(chunks_dir.glob("chunk_*.mp4"))
-    if res.returncode != 0 or not chunks:
+    if res.returncode != 0 or not chunks or not all(_is_valid_mp4(c) for c in chunks):
         for old in chunks:
             old.unlink(missing_ok=True)
         enc_cmd = [
             _ffmpeg_path(), "-y", "-i", str(source_mp4),
             "-f", "segment", "-segment_time", "60", "-reset_timestamps", "1",
             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "20",
-            "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", pattern,
+            "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", "-movflags", "+faststart", pattern,
         ]
         res2 = subprocess.run(enc_cmd, capture_output=True, text=True, timeout=1200)
         chunks = sorted(chunks_dir.glob("chunk_*.mp4"))
@@ -257,6 +257,7 @@ async def _run_single_video_job(
             )
 
             total_clips = 0
+            failed_windows = 0
             for idx, win_chunks in enumerate(windows, start=1):
                 win_dir = job_dir / f"win_{idx:03d}"
                 win_dir.mkdir(parents=True, exist_ok=True)
@@ -278,9 +279,21 @@ async def _run_single_video_job(
                     content_mode=content_mode,
                     is_vod=True,
                 )
-                clips = await evaluate_buffer_for_moments(db, session, min_virality=min_virality_score)
-                await db.commit()
-                total_clips += len(clips)
+                try:
+                    clips = await evaluate_buffer_for_moments(db, session, min_virality=min_virality_score)
+                    await db.commit()
+                    total_clips += len(clips)
+                except Exception as win_err:
+                    failed_windows += 1
+                    try:
+                        await db.rollback()
+                    except Exception:
+                        pass
+                    logger.warning(
+                        "Single-video job %s window %d/%d failed: %s",
+                        task_id, idx, len(windows), win_err, exc_info=True,
+                    )
+
                 pct = 35 + int((idx / max(1, len(windows))) * 60)
                 await _update_job_state(
                     db, task_id, "analyzing", pct,
@@ -288,11 +301,21 @@ async def _run_single_video_job(
                     {"windows_done": idx, "clips_generated": total_clips},
                 )
 
-            await _update_job_state(
-                db, task_id, "completed", 100,
-                f"Done — {total_clips} clip(s) generated",
-                {"windows_done": len(windows), "clips_generated": total_clips},
-            )
+            if failed_windows == len(windows) and total_clips == 0:
+                await _update_job_state(
+                    db, task_id, "failed", 0,
+                    f"All {len(windows)} window(s) failed during analysis",
+                    {"windows_done": len(windows), "clips_generated": 0},
+                )
+            else:
+                done_msg = f"Done — {total_clips} clip(s) generated"
+                if failed_windows > 0:
+                    done_msg += f" ({failed_windows} window(s) skipped)"
+                await _update_job_state(
+                    db, task_id, "completed", 100,
+                    done_msg,
+                    {"windows_done": len(windows), "clips_generated": total_clips},
+                )
     except asyncio.CancelledError:
         try:
             async with AsyncSessionLocal() as db:
@@ -301,7 +324,7 @@ async def _run_single_video_job(
             pass
         raise
     except Exception as exc:
-        logger.warning("Single-video job %s failed: %s", task_id, exc)
+        logger.warning("Single-video job %s failed: %s", task_id, exc, exc_info=True)
         try:
             async with AsyncSessionLocal() as db:
                 await _update_job_state(db, task_id, "failed", 0, str(exc)[:240])

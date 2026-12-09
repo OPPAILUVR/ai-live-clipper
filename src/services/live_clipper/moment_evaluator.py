@@ -458,6 +458,9 @@ async def _evaluate_buffer_inner(
             session.validated_chunks[c.name] = sig
             fresh_chunks.append(c)
 
+    if not fresh_chunks:
+        return []
+
     if (not session.is_vod) and len(fresh_chunks) < 8:
         logger.debug(
             "Batching fresh chunks for %s (%d/8 ready)",
