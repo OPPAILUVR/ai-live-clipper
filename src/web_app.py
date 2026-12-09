@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import subprocess
-from datetime import datetime, time as dtime, timedelta
+from datetime import datetime, time as dtime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, Optional
 from zoneinfo import ZoneInfo
@@ -74,6 +74,10 @@ class ToggleBody(BaseModel):
 
 class FormatBody(BaseModel):
     clip_format: str
+
+
+class MarkUploadedBody(BaseModel):
+    uploaded: bool = True
 
 
 class ClipSingleVideoBody(BaseModel):
@@ -537,3 +541,35 @@ async def get_clip_thumb(
     if not thumb_path or not Path(thumb_path).exists():
         raise HTTPException(status_code=404, detail="Thumbnail not found")
     return FileResponse(Path(thumb_path), media_type="image/jpeg")
+
+
+@app.patch("/api/clips/{clip_id}/uploaded")
+async def mark_clip_uploaded_route(
+    clip_id: str,
+    body: MarkUploadedBody,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    await require_current_user(request, db)
+    res = await db.execute(
+        text("SELECT id FROM generated_clips WHERE id = :id"),
+        {"id": clip_id},
+    )
+    if not res.fetchone():
+        raise HTTPException(status_code=404, detail="Clip not found")
+    meta_patch: Dict[str, Any] = {
+        "uploaded": bool(body.uploaded),
+        "manual_uploaded": bool(body.uploaded),
+    }
+    if body.uploaded:
+        meta_patch["published_at"] = datetime.now(timezone.utc).isoformat()
+    await db.execute(
+        text("""
+            UPDATE generated_clips
+            SET workflow_meta = COALESCE(workflow_meta, '{}'::jsonb) || CAST(:meta AS jsonb)
+            WHERE id = :id
+        """),
+        {"id": clip_id, "meta": json.dumps(meta_patch)},
+    )
+    await db.commit()
+    return {"ok": True, "clip_id": clip_id, "uploaded": bool(body.uploaded)}

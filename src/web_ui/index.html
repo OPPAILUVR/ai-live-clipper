@@ -2281,6 +2281,7 @@
               ${c.video_url ? `<button class="btn btn-sm btn-primary" onclick="openModal('${esc(c.id)}')">Inspect</button>` : ""}
               ${c.video_url ? `<a class="btn btn-sm" href="${esc(c.video_url)}" download>Download</a>` : ""}
               ${c.file_path ? `<button class="btn btn-sm" onclick="copyClipPath('${esc(c.id)}', this)">Copy Link</button>` : ""}
+              ${!c.uploaded ? `<button class="btn btn-sm" onclick="toggleClipUploaded('${esc(c.id)}', true, this)">Mark Uploaded</button>` : (!c.youtube_url ? `<button class="btn btn-sm btn-ghost" onclick="toggleClipUploaded('${esc(c.id)}', false, this)">Undo Uploaded</button>` : "")}
               ${c.youtube_url ? `<a class="btn btn-sm btn-mint" href="${esc(c.youtube_url)}" target="_blank" rel="noreferrer">YouTube ↗</a>` : ""}
             </div>
           </div>
@@ -2310,6 +2311,28 @@
       }
     }
 
+    async function toggleClipUploaded(clipId, uploaded, btn) {
+      if (btn) btn.disabled = true;
+      try {
+        await api(`/api/clips/${clipId}/uploaded`, {
+          method: "PATCH",
+          body: JSON.stringify({ uploaded }),
+        });
+        const item = libraryCache.find(x => x.id === clipId);
+        if (item) item.uploaded = uploaded;
+        renderLibrary();
+        if (document.getElementById("video-modal").classList.contains("open")) {
+          openModal(clipId);
+        }
+        loadSystemStatus();
+        showToast(uploaded ? "Marked as uploaded — auto-uploader will skip this clip & story" : "Restored to Local Ready");
+      } catch (err) {
+        showToast(err.message || "Failed to update clip status");
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
     function openModal(clipId) {
       const c = libraryCache.find(x => x.id === clipId);
       if (!c || !c.video_url) return;
@@ -2334,6 +2357,7 @@
       document.getElementById("modal-actions").innerHTML = `
         <a class="btn btn-primary" href="${esc(c.video_url)}" download>Download MP4</a>
         ${c.file_path ? `<button class="btn" onclick="copyClipPath('${esc(c.id)}', this)">Copy Link</button>` : ""}
+        ${!c.uploaded ? `<button class="btn" onclick="toggleClipUploaded('${esc(c.id)}', true, this)">Mark Uploaded</button>` : (!c.youtube_url ? `<button class="btn btn-ghost" onclick="toggleClipUploaded('${esc(c.id)}', false, this)">Undo Uploaded</button>` : "")}
         ${c.youtube_url ? `<a class="btn btn-mint" href="${esc(c.youtube_url)}" target="_blank" rel="noreferrer">Open Short ↗</a>` : ""}
       `;
 
