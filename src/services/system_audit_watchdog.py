@@ -119,75 +119,78 @@ class SystemAuditWatchdog:
             from playwright.async_api import async_playwright
             async with async_playwright() as p:
                 context = await uploader.get_context(p)
-                page = context.pages[0] if context.pages else await context.new_page()
-                channel_id = await uploader._resolve_channel_id(page)
-                if not channel_id:
-                    results["skipped"] = True
-                    return results
-                studio_url = f"https://studio.youtube.com/channel/{channel_id}/videos/short"
-                await page.goto(studio_url, timeout=45000, wait_until="domcontentloaded")
-                await page.wait_for_timeout(3500)
+                try:
+                    page = context.pages[0] if context.pages else await context.new_page()
+                    channel_id = await uploader._resolve_channel_id(page)
+                    if not channel_id:
+                        results["skipped"] = True
+                        return results
+                    studio_url = f"https://studio.youtube.com/channel/{channel_id}/videos/short"
+                    await page.goto(studio_url, timeout=45000, wait_until="domcontentloaded")
+                    await page.wait_for_timeout(3500)
 
-                rows = await page.locator("ytcp-video-row").all()
-                results["videos_inspected"] = len(rows)
+                    rows = await page.locator("ytcp-video-row").all()
+                    results["videos_inspected"] = len(rows)
 
-                draft_rows = []
-                for i, r in enumerate(rows[:10]):
-                    txt = await r.inner_text()
-                    title_el = r.locator("a#video-title, #video-title")
-                    title = (await title_el.inner_text()).strip() if await title_el.count() > 0 else "Unknown"
-                    is_draft = "Draft" in txt
-                    is_public = "Public" in txt or "Published" in txt
-                    
-                    if is_draft:
-                        results["drafts_count"] += 1
-                        draft_rows.append(title)
-                    
-                    if not is_public and not is_draft:
-                        results["all_public_verified"] = False
+                    draft_rows = []
+                    for i, r in enumerate(rows[:10]):
+                        txt = await r.inner_text()
+                        title_el = r.locator("a#video-title, #video-title")
+                        title = (await title_el.inner_text()).strip() if await title_el.count() > 0 else "Unknown"
+                        is_draft = "Draft" in txt
+                        is_public = "Public" in txt or "Published" in txt
+                        
+                        if is_draft:
+                            results["drafts_count"] += 1
+                            draft_rows.append(title)
+                        
+                        if not is_public and not is_draft:
+                            results["all_public_verified"] = False
 
-                    results["details"].append({
-                        "title": title[:50],
-                        "status": "Draft" if is_draft else ("Public" if is_public else "Other"),
-                    })
+                        results["details"].append({
+                            "title": title[:50],
+                            "status": "Draft" if is_draft else ("Public" if is_public else "Other"),
+                        })
 
-                # Zero Drafts Auto-Remediation: If any draft exists, run immediate purge
-                if results["drafts_count"] > 0:
-                    logger.warning("⚠️ AUDIT DETECTED %d DRAFT(S): %s. Triggering immediate purge...", results["drafts_count"], draft_rows)
-                    # Filter drafts and delete
-                    filter_bar = page.locator("ytcp-filter-bar, #filter-icon, input[placeholder*='Filter']").first
-                    await filter_bar.click()
-                    await asyncio.sleep(1)
-                    vis_opt = page.locator("tp-yt-paper-item:has-text('Visibility')").first
-                    await vis_opt.click()
-                    await asyncio.sleep(1)
-                    await page.locator("#checkbox-4").first.click()
-                    await asyncio.sleep(0.5)
-                    await page.locator("ytcp-button#apply-button, button:has-text('Apply')").first.click()
-                    await asyncio.sleep(3)
-
-                    # Bulk select all
-                    await page.evaluate("""() => {
-                        const cb = document.querySelector('#selection-checkbox') || document.querySelector('ytcp-checkbox-lit#selection-checkbox');
-                        if (cb) cb.click();
-                    }""")
-                    await asyncio.sleep(2)
-                    toolbar = page.locator("ytcp-select#additional-action-options").first
-                    if await toolbar.is_visible():
-                        await toolbar.click(force=True)
+                    # Zero Drafts Auto-Remediation: If any draft exists, run immediate purge
+                    if results["drafts_count"] > 0:
+                        logger.warning("⚠️ AUDIT DETECTED %d DRAFT(S): %s. Triggering immediate purge...", results["drafts_count"], draft_rows)
+                        # Filter drafts and delete
+                        filter_bar = page.locator("ytcp-filter-bar, #filter-icon, input[placeholder*='Filter']").first
+                        await filter_bar.click()
                         await asyncio.sleep(1)
-                        del_item = page.locator("tp-yt-paper-item:has-text('Delete forever')").first
-                        if await del_item.count() > 0:
-                            await del_item.click(force=True)
+                        vis_opt = page.locator("tp-yt-paper-item:has-text('Visibility')").first
+                        await vis_opt.click()
+                        await asyncio.sleep(1)
+                        await page.locator("#checkbox-4").first.click()
+                        await asyncio.sleep(0.5)
+                        await page.locator("ytcp-button#apply-button, button:has-text('Apply')").first.click()
+                        await asyncio.sleep(3)
+
+                        # Bulk select all
+                        await page.evaluate("""() => {
+                            const cb = document.querySelector('#selection-checkbox') || document.querySelector('ytcp-checkbox-lit#selection-checkbox');
+                            if (cb) cb.click();
+                        }""")
+                        await asyncio.sleep(2)
+                        toolbar = page.locator("ytcp-select#additional-action-options").first
+                        if await toolbar.is_visible():
+                            await toolbar.click(force=True)
                             await asyncio.sleep(1)
-                            dialog = page.locator("ytcp-confirmation-dialog").filter(has_text="Delete forever").first
-                            cb = dialog.locator("ytcp-checkbox-lit, input[type=checkbox]").first
-                            await cb.click(force=True)
-                            confirm_btn = dialog.locator("ytcp-button#confirm-button").first
-                            await confirm_btn.click(force=True)
-                            await asyncio.sleep(10)
-                            results["drafts_purged"] = results["drafts_count"]
-                            logger.info("Successfully purged %d draft(s) during watchdog audit!", results["drafts_count"])
+                            del_item = page.locator("tp-yt-paper-item:has-text('Delete forever')").first
+                            if await del_item.count() > 0:
+                                await del_item.click(force=True)
+                                await asyncio.sleep(1)
+                                dialog = page.locator("ytcp-confirmation-dialog").filter(has_text="Delete forever").first
+                                cb = dialog.locator("ytcp-checkbox-lit, input[type=checkbox]").first
+                                await cb.click(force=True)
+                                confirm_btn = dialog.locator("ytcp-button#confirm-button").first
+                                await confirm_btn.click(force=True)
+                                await asyncio.sleep(10)
+                                results["drafts_purged"] = results["drafts_count"]
+                                logger.info("Successfully purged %d draft(s) during watchdog audit!", results["drafts_count"])
+                finally:
+                    await context.close()
 
             results["passed"] = results["drafts_count"] == 0 or results["drafts_purged"] == results["drafts_count"]
         except Exception as e:
