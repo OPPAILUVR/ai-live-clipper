@@ -31,6 +31,7 @@ from src.services.live_clipper.single_video_clipper import (
     validate_video_url,
 )
 from src.services.live_clipper.story_condenser import should_condense_clip, snap_spans_to_segments
+from src.workers.youtube_upload_worker import is_transcript_duplicate, parse_scheduled_datetime
 from src.utils.script_virality_scorer import score_clip_script
 from src.utils.upload_preflight_checklist import run_preflight
 
@@ -286,6 +287,29 @@ def test_single_video_clipper_helpers() -> None:
     assert len(w_long[0]) == 8 and len(w_long[1]) == 8 and len(w_long[2]) == 2
 
 
+def test_upload_worker_dedup_and_schedule_parsing() -> None:
+    uncut_tx = (
+        "A brutal beat down all caught on camera right here tonight showing teenagers jumping a woman "
+        "on her front porch in Pennsylvania led by a 35 year old woman Shakwana Martin facing "
+        "aggravated assault terroristic threats robbery and corruption of minors while judges keep letting them go."
+    )
+    condensed_tx = (
+        "A brutal beat down caught on camera in Pennsylvania where teenagers jumped a woman on her front porch "
+        "led by Shakwana Martin facing aggravated assault terroristic threats and corruption of minors."
+    )
+    unrelated_tx = (
+        "Today we are reviewing the new GPU benchmarks and comparing frame rates across three different monitors "
+        "during a quiet hardware teardown stream."
+    )
+    assert is_transcript_duplicate(condensed_tx, [uncut_tx]) is True
+    assert is_transcript_duplicate(unrelated_tx, [uncut_tx]) is False
+
+    dt1 = parse_scheduled_datetime("2026-12-09 16:00 IST (05:30 EST)")
+    dt2 = parse_scheduled_datetime("2026-12-09T10:30:00+00:00")
+    assert dt1 is not None and dt1.hour == 5 and dt1.minute == 30 and dt1.day == 9
+    assert dt2 is not None and dt2.hour == 5 and dt2.minute == 30 and dt2.day == 9
+
+
 def main() -> None:
     verify_provenance()
     test_content_router()
@@ -296,6 +320,7 @@ def main() -> None:
     test_jump_cut_pause_preservation()
     test_preflight_silent_vs_broken_live()
     test_single_video_clipper_helpers()
+    test_upload_worker_dedup_and_schedule_parsing()
     print("ALL PHASE 1 TESTS PASSED")
 
 

@@ -92,6 +92,76 @@ UPLOAD_SLOTS = [
 # Spacing between the 2 uploads inside a single 90-minute slot
 SLOT_INTRA_GAP_SECONDS = 35 * 60  # 35 minutes
 
+_TX_STOPWORDS = {
+    "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for", "of",
+    "with", "is", "are", "was", "were", "be", "been", "have", "has", "had",
+    "do", "does", "did", "it", "its", "this", "that", "these", "those", "i",
+    "you", "your", "he", "she", "they", "them", "we", "our", "so", "just",
+    "like", "yeah", "uh", "um", "what", "when", "where", "why", "how", "if",
+    "not", "no", "yes", "here", "there", "right", "now", "then", "very",
+    "really", "going", "know", "mean", "said", "says", "just", "from", "into",
+}
+
+
+def _extract_content_words(raw_text: str) -> set[str]:
+    """Extract normalized content words (>=4 chars, non-stopword) for transcript dedup."""
+    words = re.findall(r"[a-z0-9]+", (raw_text or "").lower())
+    return {w for w in words if len(w) >= 4 and w not in _TX_STOPWORDS}
+
+
+def is_transcript_duplicate(
+    candidate_text: str,
+    uploaded_texts: List[str],
+    overlap_threshold: float = 0.45,
+) -> bool:
+    """Return True if candidate shares >=45% content-word containment with an already-uploaded clip."""
+    cand_words = _extract_content_words(candidate_text)
+    if len(cand_words) < 6:
+        return False
+    for prev in uploaded_texts:
+        prev_words = _extract_content_words(prev)
+        if len(prev_words) < 6:
+            continue
+        shared = len(cand_words & prev_words)
+        containment = shared / min(len(cand_words), len(prev_words))
+        if shared >= 6 and containment >= overlap_threshold:
+            return True
+    return False
+
+
+def parse_scheduled_datetime(raw_value: Optional[str]) -> Optional[datetime]:
+    """Parse ISO-8601 or 'YYYY-MM-DD HH:MM IST (HH:MM EST)' strings into EST-aware datetimes."""
+    s = (raw_value or "").strip()
+    if not s:
+        return None
+    # Prefer explicit EST/EDT time if present in parentheses or suffix
+    est_match = re.search(r"(\d{4}-\d{2}-\d{2}).*?(\d{2}:\d{2})\s*(EST|EDT)", s, re.IGNORECASE)
+    if est_match:
+        try:
+            dt_naive = datetime.strptime(f"{est_match.group(1)} {est_match.group(2)}", "%Y-%m-%d %H:%M")
+            return dt_naive.replace(tzinfo=EST_TZ)
+        except ValueError:
+            pass
+    # Try ISO-8601
+    try:
+        iso_dt = datetime.fromisoformat(s.replace("Z", "+00:00"))
+        if iso_dt.tzinfo is None:
+            iso_dt = iso_dt.replace(tzinfo=timezone.utc)
+        return iso_dt.astimezone(EST_TZ)
+    except ValueError:
+        pass
+    # Fallback: 'YYYY-MM-DD HH:MM IST' or 'UTC'
+    tz_match = re.search(r"(\d{4}-\d{2}-\d{2})\s+(\d{2}:\d{2})\s*(IST|UTC)", s, re.IGNORECASE)
+    if tz_match:
+        try:
+            dt_naive = datetime.strptime(f"{tz_match.group(1)} {tz_match.group(2)}", "%Y-%m-%d %H:%M")
+            tz_label = tz_match.group(3).upper()
+            src_tz = ZoneInfo("Asia/Kolkata") if tz_label == "IST" else timezone.utc
+            return dt_naive.replace(tzinfo=src_tz).astimezone(EST_TZ)
+        except ValueError:
+            return None
+    return None
+
 
 class YouTubeUploadWorker:
     def __init__(self):
@@ -105,6 +175,7 @@ class YouTubeUploadWorker:
         self.daily_limit_active_until = 0.0
         self._yt_live_titles_cache: set[str] = set()
         self._yt_live_titles_ts: float = 0.0
+        self._studio_scheduled_cache: Dict[str, Tuple[float, List[Dict[str, Any]]]] = {}
 
     def get_current_slot(self) -> Optional[Dict[str, Any]]:
         """Returns the currently active slot definition if now_est falls inside it."""
@@ -134,6 +205,95 @@ class YouTubeUploadWorker:
             start_dt = datetime.combine(tomorrow, UPLOAD_SLOTS[0]["start"], tzinfo=EST_TZ)
             upcoming.append((start_dt, UPLOAD_SLOTS[0]))
         return upcoming[0]
+
+    async def get_slot_scheduled_videos(
+        self,
+        slot_start_dt: datetime,
+        slot_end_dt: datetime,
+        slot_id: str,
+    ) -> List[Dict[str, Any]]:
+        """Return user-scheduled videos falling inside [slot_start_dt - 15m, slot_end_dt]."""
+        window_start = slot_start_dt - timedelta(minutes=15)
+        scheduled_hits: List[Dict[str, Any]] = []
+
+        # 1. Check PostgreSQL workflow_meta->>'scheduled_for'
+        try:
+            async with self.engine.connect() as conn:
+                res = await conn.execute(
+                    text("""
+                        SELECT id, hook_title, workflow_meta->>'scheduled_for' AS scheduled_for
+                        FROM generated_clips
+                        WHERE workflow_meta->>'scheduled_for' IS NOT NULL
+                          AND workflow_meta->>'scheduled_for' != ''
+                        ORDER BY created_at DESC NULLS LAST
+                        LIMIT 50
+                    """)
+                )
+                for row in res.fetchall():
+                    sched_est = parse_scheduled_datetime(row[2])
+                    if sched_est and window_start <= sched_est <= slot_end_dt:
+                        scheduled_hits.append({
+                            "id": row[0],
+                            "title": row[1] or row[0],
+                            "scheduled_at": sched_est.isoformat(),
+                            "source": "db",
+                        })
+        except Exception as db_sched_err:
+            logger.debug("Scheduled DB check notice: %s", db_sched_err)
+
+        if scheduled_hits:
+            return scheduled_hits
+
+        # 2. Fallback: check YouTube Studio Shorts list (cached 10 min per date:slot)
+        cache_key = f"{slot_start_dt.date().isoformat()}:{slot_id}"
+        cached = self._studio_scheduled_cache.get(cache_key)
+        now_mono = time.monotonic()
+        if cached and (now_mono - cached[0]) < 600.0:
+            return cached[1]
+
+        studio_hits: List[Dict[str, Any]] = []
+        try:
+            from playwright.async_api import async_playwright
+
+            date_tokens = {
+                slot_start_dt.strftime("%b %-d, %Y").lower(),
+                slot_start_dt.strftime("%b %d, %Y").lower(),
+            }
+            async with async_playwright() as p:
+                ctx = await self.uploader.get_context(p)
+                try:
+                    page = ctx.pages[0] if ctx.pages else await ctx.new_page()
+                    cid = await self.uploader._resolve_channel_id(page)
+                    target_url = (
+                        f"https://studio.youtube.com/channel/{cid}/videos/short"
+                        if cid else "https://studio.youtube.com/"
+                    )
+                    await page.goto(target_url, wait_until="domcontentloaded", timeout=25000)
+                    await self.uploader._dismiss_unsupported_browser_interstitial(page)
+                    await page.wait_for_selector("ytcp-video-row", timeout=10000)
+                    rows = await page.evaluate("""() => {
+                        return Array.from(document.querySelectorAll('ytcp-video-row')).slice(0, 10).map(r => ({
+                            vis: r.querySelector('.tablecell-visibility')?.innerText?.replace(/\\s+/g, ' ').trim() || '',
+                            dt: r.querySelector('.tablecell-date')?.innerText?.replace(/\\s+/g, ' ').trim() || '',
+                            title: r.querySelector('#video-title')?.innerText?.trim() || '',
+                        }));
+                    }""")
+                    for r in rows:
+                        vis_low = (r.get("vis") or "").lower()
+                        dt_low = (r.get("dt") or "").lower()
+                        if "scheduled" in vis_low and any(tok in dt_low for tok in date_tokens):
+                            studio_hits.append({
+                                "title": r.get("title") or "Scheduled Short",
+                                "scheduled_at": r.get("dt") or "",
+                                "source": "youtube_studio",
+                            })
+                finally:
+                    await ctx.close()
+        except Exception as studio_err:
+            logger.debug("YouTube Studio scheduled check fallback notice: %s", studio_err)
+
+        self._studio_scheduled_cache[cache_key] = (now_mono, studio_hits)
+        return studio_hits
 
     async def get_slot_upload_history(self, slot_start_dt: datetime, slot_end_dt: datetime) -> List[Dict[str, Any]]:
         """Queries database for clips published during this slot window."""
@@ -211,12 +371,30 @@ class YouTubeUploadWorker:
                 return re.sub(r"[^a-z0-9]+", " ", (t or "").lower().replace("#shorts", "")).strip()
 
             uploaded_titles_norm: set[str] = set()
+            uploaded_transcripts: List[str] = []
+            uploaded_lineage_refs: set[str] = set()
             up_res = await conn.execute(
-                text("SELECT hook_title FROM generated_clips WHERE workflow_meta->>'uploaded' = 'true' AND hook_title IS NOT NULL")
+                text("""
+                    SELECT id, filename, hook_title,
+                           COALESCE(workflow_meta->>'clip_transcript', text, '') AS tx,
+                           COALESCE(workflow_meta->>'condensed_from', '') AS condensed_from
+                    FROM generated_clips
+                    WHERE workflow_meta->>'uploaded' = 'true'
+                    ORDER BY created_at DESC NULLS LAST
+                    LIMIT 200
+                """)
             )
             for ur in up_res.fetchall():
                 if ur[0]:
-                    uploaded_titles_norm.add(_norm_title(ur[0]))
+                    uploaded_lineage_refs.add(str(ur[0]).strip())
+                if ur[1]:
+                    uploaded_lineage_refs.add(str(ur[1]).strip())
+                if ur[2]:
+                    uploaded_titles_norm.add(_norm_title(ur[2]))
+                if ur[3] and str(ur[3]).strip():
+                    uploaded_transcripts.append(str(ur[3]).strip())
+                if ur[4] and str(ur[4]).strip():
+                    uploaded_lineage_refs.add(Path(str(ur[4]).strip()).name)
             now_mono = time.monotonic()
             channel_shorts_url = os.getenv("YOUTUBE_CHANNEL_SHORTS_URL", "").strip()
             if channel_shorts_url and (now_mono - self._yt_live_titles_ts >= 600.0 or not self._yt_live_titles_cache):
@@ -253,6 +431,21 @@ class YouTubeUploadWorker:
                         wf = {}
                 if _norm_title(row[4] or "") in uploaded_titles_norm:
                     logger.info("⏭️ Skipping duplicate clip already on YouTube/uploaded: '%s'", row[4] or row[1])
+                    continue
+                cand_cond_from = Path(str(wf.get("condensed_from"))).name if wf.get("condensed_from") else ""
+                if (
+                    str(row[0]) in uploaded_lineage_refs
+                    or str(row[1]) in uploaded_lineage_refs
+                    or (cand_cond_from and cand_cond_from in uploaded_lineage_refs)
+                ):
+                    logger.info("⏭️ Skipping condensed/source lineage duplicate already uploaded: '%s'", row[4] or row[1])
+                    continue
+                cand_tx = str(wf.get("clip_transcript") or row[6] or "")
+                if is_transcript_duplicate(cand_tx, uploaded_transcripts):
+                    logger.info(
+                        "⏭️ Skipping duplicate-story clip (transcript overlap with already-uploaded clip): '%s'",
+                        row[4] or row[1],
+                    )
                     continue
                 streamer = (wf.get("streamer") or "unknown").lower().strip()
                 if streamer in BLOCKED_STREAMERS:
@@ -612,6 +805,25 @@ class YouTubeUploadWorker:
                     continue
 
                 # We are INSIDE an active slot!
+                scheduled_in_slot = await self.get_slot_scheduled_videos(
+                    current_slot["start_dt"],
+                    current_slot["end_dt"],
+                    current_slot["id"],
+                )
+                if scheduled_in_slot:
+                    next_start, next_slot = self.get_next_slot()
+                    sched_titles = ", ".join(str(s.get("title") or "Scheduled") for s in scheduled_in_slot[:3])
+                    logger.info(
+                        "📅 [%s Skipped — User Scheduled]: Found %d scheduled video(s) for this slot (%s). Skipping automatic upload; next slot: %s at %s EST.",
+                        current_slot["name"],
+                        len(scheduled_in_slot),
+                        sched_titles,
+                        next_slot["name"],
+                        next_start.strftime("%H:%M"),
+                    )
+                    await asyncio.sleep(60)
+                    continue
+
                 slot_uploads = await self.get_slot_upload_history(current_slot["start_dt"], current_slot["end_dt"])
                 count = len(slot_uploads)
                 target = current_slot["target_count"]
