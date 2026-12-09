@@ -16,6 +16,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from src._provenance import verify_provenance
+from src.services.live_clipper.buffer_manager import ActiveLiveSession
 from src.services.live_clipper.content_router import (
     detect_content_mode,
     matches_mood_filter,
@@ -24,6 +25,11 @@ from src.services.live_clipper.content_router import (
 from src.services.live_clipper.hook_boundary import snap_hook_to_words
 from src.services.live_clipper.jump_cut_editor import compute_keep_intervals
 from src.services.live_clipper.moment_evaluator import _parse_candidate_moments_json
+from src.services.live_clipper.single_video_clipper import (
+    build_vod_windows,
+    detect_video_platform,
+    validate_video_url,
+)
 from src.services.live_clipper.story_condenser import should_condense_clip, snap_spans_to_segments
 from src.utils.script_virality_scorer import score_clip_script
 from src.utils.upload_preflight_checklist import run_preflight
@@ -244,6 +250,42 @@ def test_preflight_silent_vs_broken_live() -> None:
         assert not ok_live, f"Broken zero-audio live clip must fail preflight, got: {res_live}"
 
 
+def test_single_video_clipper_helpers() -> None:
+    s_live = ActiveLiveSession(
+        streamer_id="s1", streamer_name="Live", platform="youtube",
+        stream_url="https://youtube.com/@test/live", task_id="t1", buffer_dir=Path("/tmp"),
+    )
+    assert s_live.is_vod is False
+    s_vod = ActiveLiveSession(
+        streamer_id="v1", streamer_name="VOD", platform="youtube",
+        stream_url="https://youtube.com/watch?v=abc", task_id="t2", buffer_dir=Path("/tmp"), is_vod=True,
+    )
+    assert s_vod.is_vod is True
+
+    assert validate_video_url("  https://www.youtube.com/watch?v=vHDZR9dYWTA  ") == "https://www.youtube.com/watch?v=vHDZR9dYWTA"
+    for bad in ("", "not-a-url", "ftp://example.com/a.mp4"):
+        try:
+            validate_video_url(bad)
+            raise AssertionError(f"Expected ValueError for {bad!r}")
+        except ValueError:
+            pass
+
+    assert detect_video_platform("https://www.youtube.com/watch?v=123") == "youtube"
+    assert detect_video_platform("https://youtu.be/123") == "youtube"
+    assert detect_video_platform("https://www.twitch.tv/videos/123") == "twitch"
+    assert detect_video_platform("https://kick.com/xqc/videos/123") == "kick"
+    assert detect_video_platform("https://example.com/video.mp4") == "web"
+
+    short_chunks = [Path(f"chunk_{i:04d}.mp4") for i in range(3)]
+    w_short = build_vod_windows(short_chunks)
+    assert len(w_short) == 1 and len(w_short[0]) == 3
+
+    long_chunks = [Path(f"chunk_{i:04d}.mp4") for i in range(16)]
+    w_long = build_vod_windows(long_chunks)
+    assert len(w_long) == 3, f"Expected 3 overlapping windows for 16 chunks, got {len(w_long)}"
+    assert len(w_long[0]) == 8 and len(w_long[1]) == 8 and len(w_long[2]) == 2
+
+
 def main() -> None:
     verify_provenance()
     test_content_router()
@@ -253,6 +295,7 @@ def main() -> None:
     test_story_condenser_gating_and_snapping()
     test_jump_cut_pause_preservation()
     test_preflight_silent_vs_broken_live()
+    test_single_video_clipper_helpers()
     print("ALL PHASE 1 TESTS PASSED")
 
 

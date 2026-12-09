@@ -74,6 +74,7 @@ class ActiveLiveSession:
     validated_chunks: dict[str, tuple[int, int]] = field(default_factory=dict)
     content_mode: str = "auto"
     rolling_context: str = ""
+    is_vod: bool = False
 
 
 # Active background streaming sessions: streamer_id -> ActiveLiveSession

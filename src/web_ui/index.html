@@ -1380,6 +1380,10 @@
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
               Watch Channel
             </button>
+            <button class="btn" onclick="toggleSingleVideoPanel()">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+              Clip Video
+            </button>
             <button class="btn" onclick="refreshAll()">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
               Refresh
@@ -1483,6 +1487,66 @@
             <button class="btn btn-primary" type="submit" style="height: 38px;">Start Monitoring</button>
           </form>
         </div>
+
+        <!-- Collapsible Clip Single Video Form -->
+        <div class="studio-panel hidden" id="single-video-panel" style="margin-bottom: 18px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+            <div>
+              <div style="font-family:var(--font-display);font-weight:700;font-size:var(--fs-h2);">Clip Single Video</div>
+              <div style="font-size:var(--fs-xs);color:var(--text-muted);">Paste any YouTube, Twitch VOD, Kick VOD, or video link to download and extract viral Shorts automatically.</div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="toggleSingleVideoPanel()">Close</button>
+          </div>
+
+          <form class="add-channel-grid" onsubmit="submitSingleVideo(event)">
+            <div class="field" style="margin-bottom:0;grid-column:span 2;">
+              <label>Video URL</label>
+              <input class="input" id="v-url" type="url" placeholder="https://www.youtube.com/watch?v=... or Twitch/Kick VOD" required />
+            </div>
+
+            <div class="field" style="margin-bottom:0;">
+              <label>Creator / Label (optional)</label>
+              <input class="input" id="v-creator" placeholder="Auto-detected if blank" />
+            </div>
+
+            <div class="field" style="margin-bottom:0;">
+              <label>Content Mode</label>
+              <select class="select" id="v-mode">
+                <option value="auto" selected>Auto-Detect</option>
+                <option value="podcast">Podcast / Interview</option>
+                <option value="movie">Movie / Show</option>
+                <option value="silent">Silent / Visual</option>
+                <option value="music">Music / Performance</option>
+              </select>
+            </div>
+
+            <div class="field" style="margin-bottom:0;">
+              <label>Render Layout</label>
+              <div class="format-cards">
+                <button type="button" class="format-opt active" data-fmt="40_60" onclick="pickVideoFormat('40_60')">
+                  <span class="mini-ratio"><span class="top"></span></span> 40/60 Split
+                </button>
+                <button type="button" class="format-opt" data-fmt="crop" onclick="pickVideoFormat('crop')">
+                  <span class="mini-ratio"><span class="mid"></span></span> Top-Down Blur
+                </button>
+              </div>
+              <input type="hidden" id="v-format" value="40_60" />
+            </div>
+
+            <div class="field" style="margin-bottom:0;">
+              <label>Min Virality</label>
+              <select class="select" id="v-score">
+                <option value="70">70+ (More clips)</option>
+                <option value="75" selected>75+ (Balanced)</option>
+                <option value="85">85+ (Only best)</option>
+              </select>
+            </div>
+
+            <button class="btn btn-primary" type="submit" id="v-submit-btn" style="height: 38px;">Start Clipping</button>
+          </form>
+        </div>
+
+        <div id="video-jobs-section" class="hidden" style="margin-bottom:18px;"></div>
 
         <div id="streamers-grid" class="streamers-grid"></div>
       </section>
@@ -1750,7 +1814,10 @@
         if (!currentUser || document.hidden) return;
         loadSystemStatus();
         if (currentView === "library") loadLibrary(true);
-        else if (currentView === "live") loadStreamers();
+        else if (currentView === "live") {
+          loadStreamers();
+          loadVideoJobs();
+        }
       }, 10000);
     }
 
@@ -1781,7 +1848,13 @@
     }
 
     function toggleAddPanel() {
+      document.getElementById("single-video-panel").classList.add("hidden");
       document.getElementById("add-panel").classList.toggle("hidden");
+    }
+
+    function toggleSingleVideoPanel() {
+      document.getElementById("add-panel").classList.add("hidden");
+      document.getElementById("single-video-panel").classList.toggle("hidden");
     }
 
     function pickPlatform(p) {
@@ -1793,7 +1866,12 @@
 
     function pickFormat(fmt) {
       document.getElementById("s-format").value = fmt;
-      document.querySelectorAll(".format-opt").forEach(el => el.classList.toggle("active", el.dataset.fmt === fmt));
+      document.querySelectorAll("#add-panel .format-opt").forEach(el => el.classList.toggle("active", el.dataset.fmt === fmt));
+    }
+
+    function pickVideoFormat(fmt) {
+      document.getElementById("v-format").value = fmt;
+      document.querySelectorAll("#single-video-panel .format-opt").forEach(el => el.classList.toggle("active", el.dataset.fmt === fmt));
     }
 
     function switchView(view) {
@@ -1803,13 +1881,17 @@
         document.querySelector(`.nav-item[data-view="${v}"]`).classList.toggle("active", v === view);
       });
       loadSystemStatus();
-      if (view === "live") loadStreamers();
+      if (view === "live") {
+        loadStreamers();
+        loadVideoJobs();
+      }
       if (view === "library") loadLibrary();
     }
 
     function refreshAll() {
       loadSystemStatus();
       loadStreamers();
+      loadVideoJobs();
     }
 
     async function loadSystemStatus() {
@@ -1956,6 +2038,85 @@
       document.getElementById("add-panel").classList.add("hidden");
       showToast("Channel added to monitoring roster");
       loadStreamers();
+    }
+
+    async function loadVideoJobs() {
+      const container = document.getElementById("video-jobs-section");
+      if (!container) return;
+      try {
+        const { jobs } = await api("/api/videos/jobs");
+        if (!jobs || !jobs.length) {
+          container.classList.add("hidden");
+          container.innerHTML = "";
+          return;
+        }
+        container.classList.remove("hidden");
+        container.innerHTML = `
+          <div class="studio-panel" style="padding:14px 16px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+              <div style="font-family:var(--font-display);font-weight:700;font-size:var(--fs-h2);">Single-Video Clipping Queue</div>
+              <span class="mono" style="font-size:0.72rem;color:var(--text-muted);">${jobs.length} job(s)</span>
+            </div>
+            <div style="display:grid;gap:10px;">
+              ${jobs.map(j => {
+                const isDone = j.status === "completed";
+                const isErr = j.status === "failed" || j.status === "cancelled";
+                const badgeColor = isDone ? "#6ee7b7" : (isErr ? "#fca5a5" : "#fbbf24");
+                return `
+                <div style="display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);">
+                  <div style="flex:1;min-width:220px;">
+                    <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+                      <span class="mono" style="font-size:0.68rem;text-transform:uppercase;padding:2px 7px;border-radius:99px;background:rgba(255,255,255,0.06);color:${badgeColor};">${esc(j.status)}</span>
+                      <span style="font-weight:600;font-size:0.86rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:440px;">${esc(j.title || j.url)}</span>
+                    </div>
+                    <div style="font-size:0.75rem;color:var(--text-muted);margin-bottom:6px;">${esc(j.progress_message || j.url)}</div>
+                    <div class="meter-track" style="height:5px;"><div class="meter-fill" style="width:${Math.max(0, Math.min(100, j.progress || 0))}%;"></div></div>
+                  </div>
+                  <div class="tabular" style="font-size:0.78rem;color:var(--text-secondary);">
+                    <b>${j.clips_generated || 0}</b> clip(s)
+                  </div>
+                  <div style="display:flex;gap:6px;">
+                    ${(j.clips_generated || 0) > 0 ? `<button type="button" class="btn btn-sm btn-ghost" onclick="switchView('library')">View Clips →</button>` : ""}
+                    <button type="button" class="btn btn-sm btn-danger" onclick="dismissVideoJob('${esc(j.id)}')">${isDone || isErr ? "Dismiss" : "Cancel"}</button>
+                  </div>
+                </div>`;
+              }).join("")}
+            </div>
+          </div>`;
+      } catch (_) {}
+    }
+
+    async function submitSingleVideo(e) {
+      e.preventDefault();
+      const btn = document.getElementById("v-submit-btn");
+      btn.disabled = true;
+      try {
+        await api("/api/videos/clip", {
+          method: "POST",
+          body: JSON.stringify({
+            url: document.getElementById("v-url").value,
+            creator_name: document.getElementById("v-creator").value,
+            content_mode: document.getElementById("v-mode").value,
+            clip_format: document.getElementById("v-format").value,
+            min_virality_score: Number(document.getElementById("v-score").value || 75),
+          }),
+        });
+        e.target.reset();
+        pickVideoFormat("40_60");
+        document.getElementById("single-video-panel").classList.add("hidden");
+        showToast("Single video queued for clipping!");
+        loadVideoJobs();
+      } catch (err) {
+        showToast(err.message || "Failed to queue video");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function dismissVideoJob(id) {
+      await api(`/api/videos/jobs/${id}`, { method: "DELETE" });
+      showToast("Removed video job");
+      loadVideoJobs();
     }
 
     async function toggleStreamer(id, isActive) {

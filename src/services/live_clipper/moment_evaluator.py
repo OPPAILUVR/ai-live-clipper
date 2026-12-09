@@ -428,10 +428,14 @@ async def _evaluate_buffer_inner(
         ((p, p.stat()) for p in session.buffer_dir.glob("chunk_*.mp4")),
         key=lambda item: item[1].st_mtime,
     )
-    if len(chunk_items) < 2:
-        return []
-
-    completed_items = chunk_items[:-1]
+    if session.is_vod:
+        if len(chunk_items) < 1:
+            return []
+        completed_items = chunk_items
+    else:
+        if len(chunk_items) < 2:
+            return []
+        completed_items = chunk_items[:-1]
     present_names = {p.name for p, _ in chunk_items}
     for cached_name in list(session.validated_chunks.keys()):
         if cached_name not in present_names:
@@ -454,7 +458,7 @@ async def _evaluate_buffer_inner(
             session.validated_chunks[c.name] = sig
             fresh_chunks.append(c)
 
-    if len(fresh_chunks) < 8:
+    if (not session.is_vod) and len(fresh_chunks) < 8:
         logger.debug(
             "Batching fresh chunks for %s (%d/8 ready)",
             session.streamer_name, len(fresh_chunks),
@@ -465,7 +469,7 @@ async def _evaluate_buffer_inner(
     latest_chunk_key = f"{latest_chunk.name}:{int(latest_chunk.stat().st_mtime)}"
     if session.last_checked_chunk == latest_chunk_key:
         return []
-    if session.last_ai_call_time and (now_ts - session.last_ai_call_time) < 300:
+    if (not session.is_vod) and session.last_ai_call_time and (now_ts - session.last_ai_call_time) < 300:
         return []
 
     session.last_checked_chunk = latest_chunk_key
@@ -1485,16 +1489,17 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
             {"task_id": session.task_id, "clip_id": clip_id},
         )
 
-        await record_event(
-            db,
-            streamer_id=session.streamer_id,
-            event_type="clip_generated",
-            title=moment.get("hook_title"),
-            virality_score=score,
-            task_id=session.task_id,
-            clip_id=clip_id,
-            details=moment,
-        )
+        if not session.is_vod:
+            await record_event(
+                db,
+                streamer_id=session.streamer_id,
+                event_type="clip_generated",
+                title=moment.get("hook_title"),
+                virality_score=score,
+                task_id=session.task_id,
+                clip_id=clip_id,
+                details=moment,
+            )
 
         if score >= 95:
             logger.info(

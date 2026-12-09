@@ -17,6 +17,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ._provenance import AUTHOR_GITHUB, LICENSE_SPDX, PRODUCT_NAME, verify_provenance
 from .database import get_db
+from .services.live_clipper.single_video_clipper import (
+    cancel_or_delete_single_video_job,
+    create_single_video_job,
+    list_single_video_jobs,
+)
 from .services.live_stream_service import LiveStreamService
 from .web_auth import (
     SESSION_COOKIE_NAME,
@@ -69,6 +74,14 @@ class ToggleBody(BaseModel):
 
 class FormatBody(BaseModel):
     clip_format: str
+
+
+class ClipSingleVideoBody(BaseModel):
+    url: str
+    creator_name: str = ""
+    clip_format: str = "40_60"
+    min_virality_score: int = 75
+    content_mode: str = "auto"
 
 
 def _set_session_cookie(response: Response, token: str) -> None:
@@ -208,6 +221,55 @@ async def delete_streamer_route(
     ok = await LiveStreamService.delete_streamer(db, user["id"], streamer_id)
     if not ok:
         raise HTTPException(status_code=404, detail="Streamer not found")
+    return {"ok": True}
+
+
+@app.post("/api/videos/clip")
+async def clip_single_video_route(
+    body: ClipSingleVideoBody,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    user = await require_current_user(request, db)
+    if body.clip_format not in {"40_60", "crop"}:
+        raise HTTPException(status_code=400, detail="Format must be 40_60 or crop")
+    if body.content_mode not in {"auto", "live", "podcast", "movie", "silent", "music"}:
+        raise HTTPException(status_code=400, detail="Invalid content_mode")
+    try:
+        job = await create_single_video_job(
+            db=db,
+            user_id=user["id"],
+            url=body.url,
+            creator_name=body.creator_name,
+            clip_format=body.clip_format,
+            min_virality_score=body.min_virality_score,
+            content_mode=body.content_mode,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"job": job}
+
+
+@app.get("/api/videos/jobs")
+async def list_single_video_jobs_route(
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    user = await require_current_user(request, db)
+    jobs = await list_single_video_jobs(db, user["id"])
+    return {"jobs": jobs}
+
+
+@app.delete("/api/videos/jobs/{job_id}")
+async def delete_single_video_job_route(
+    job_id: str,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+) -> Dict[str, Any]:
+    user = await require_current_user(request, db)
+    ok = await cancel_or_delete_single_video_job(db, user["id"], job_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Video job not found")
     return {"ok": True}
 
 

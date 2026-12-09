@@ -56,7 +56,7 @@ Log into your YouTube Studio account in the headed browser window once; cookies 
 # Check status anytime: ./status.sh
 # Stop all workers:    ./stop.sh
 ```
-Open **http://localhost:8090** in your browser to create your local account and start adding streamers.
+Open **http://localhost:8090** in your browser to create your local account, monitor live channels, or paste any single video URL via **Clip Video** in Live Studio.
 
 ---
 
