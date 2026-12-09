@@ -277,7 +277,7 @@ def run_preflight(
                 "Script Quality",
                 "Empirical script virality >= 65",
                 script_ok,
-                f"score={sv['score']}/100 (pace={sv['pace_wps']} w/s, filler={sv['filler_start']}, contrast={sv['contrast_hits']}, stance={sv['stance_hits']})",
+                f"score={sv['score']}/100 (pace={sv['pace_wps']} w/s, filler={sv['filler_start']}, trigger={sv.get('dominant_trigger', 'none')}, signals={len(sv.get('speech_signals', []))})",
             )
         )
 
