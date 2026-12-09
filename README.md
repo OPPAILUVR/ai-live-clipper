@@ -12,9 +12,9 @@ When someone installs **Live Clipper** from GitHub and runs `./start.sh` (or `.v
 
 | Worker | Module / Command | Responsibility |
 |---|---|---|
-| **Worker 1 — Live Clipper** | `.venv/bin/python -m src.workers.live_stream_worker` | Polls YouTube, Twitch & Kick 24/7 (`yt-dlp`), captures 1-minute rolling FFmpeg buffers (8-min batches), transcribes with Whisper, evaluates viral hooks + Silero VAD/Librosa prosody + facecam arousal, applies jump-cuts & combo profanity bleeping, renders `40/60 Split` (with 3-frame SFace face verify) or `Top-Down Blur` vertical 9:16 clips (`30–175s`) with dynamic `.ass` subtitles, and generates YuNet thumbnails. |
-| **Worker 2 — YouTube Auto-Uploader & Watchdog** | `.venv/bin/python -m src.workers.youtube_upload_worker` | Enforces the **2-1-1 EST Peak Slot Schedule** (`4` videos/day), runs Fair-Share streamer interleaving, validates every Pre-Flight rule, attaches custom thumbnails, uploads via headless Playwright Studio, verifies `Public` status, purges any `Draft`, runs the **3-Hour Audit Watchdog**, and enforces the **10 GB / 48-hour** disk retention ceiling. |
-| **Worker 3 — Web Auth & Dashboard UI** | `.venv/bin/python -m uvicorn src.web_app:app --port 8090` | Local PostgreSQL authentication (`lc_users` + `lc_sessions`), responsive **Live Clipper** dashboard (`http://localhost:8090`), **Clip Library** with sort/score/streamer filters & player, and **Settings**. |
+| **Worker 1 — Live Clipper** | `.venv/bin/python -m src.workers.live_stream_worker` | Polls YouTube, Twitch & Kick 24/7 (`yt-dlp`), captures 1-minute rolling FFmpeg buffers (up to **600 chunks / 10h** retention, 8-min batches), runs **Phase 1 Universal Auto-Router** (`live | podcast | movie | silent | music`), **PragCoT** reasoning (*Speaker Intent & Social Context over Surface Words*, rolling context, 3-layer JSON repair), **Smart Multi-Span Story Condensation** (`> 85s` dialogue clips condensed to `50–85s` with Blind "Stranger Reader" Check + auto-bridge repair), pause-preserving jump-cuts, word-aligned clean cold-open hooks (no on-screen title text), specific searchable 5–8 word headlines, `40/60 Split` / `Top-Down Blur` 9:16 rendering, and deferred thumbnail generation. |
+| **Worker 2 — YouTube Auto-Uploader & Watchdog** | `.venv/bin/python -m src.workers.youtube_upload_worker` | Enforces the **2-1-1 EST Peak Slot Schedule** (`4` videos/day), runs Fair-Share streamer interleaving, validates every Pre-Flight rule (including intentional `silent` clips), generates YuNet viral thumbnails **on-demand at upload time only**, uploads via persistent real Google Chrome (`channel="chrome"` + native UA + `fcntl.flock` profile lock), verifies `Public`/`Scheduled` status, purges any `Draft`, runs the **3-Hour Audit Watchdog**, and enforces the **48-hour** disk retention policy. |
+| **Worker 3 — Web Auth & Dashboard UI** | `.venv/bin/python -m uvicorn src.web_app:app --port 8090` | Local PostgreSQL authentication (`lc_users` + `lc_sessions`), responsive **Live Studio** dashboard (`http://localhost:8090`), **Clip Library** with 10s auto-poll (new-clip toast alerts, zero-flicker diff, **Copy Link** button, zero-cost `<video>` frame preview, sort/score/streamer filters & player), and **Settings**. |
 
 ---
 
@@ -27,7 +27,7 @@ When someone installs **Live Clipper** from GitHub and runs `./start.sh` (or `.v
 
 ### 2. Clone & Install Dependencies
 ```bash
-git clone <your-repo-url> live-clipper
+git clone https://github.com/OPPAILUVR/ai-live-clipper.git live-clipper
 cd live-clipper
 
 uv venv --python 3.11 .venv
@@ -79,8 +79,8 @@ Selection happens **dynamically at upload time** (after the 35-min gap finishes)
 1. **Candidate Selection:** Picks highest `virality_score` unuploaded clip (`uploaded != true`, `preflight_blocked != true`, `copyright_claim != true`), interleaving streamers so the same streamer isn't posted back-to-back when alternatives exist.
 2. **Metadata Strip:** Runs FFmpeg (`-map_metadata -1`) via `strip_and_embed_video_metadata()` to clear prior encoder headers.
 3. **Clean Description Build:** Calls `build_viral_youtube_description()` producing clean attribution + Section 107 fair-use notice with **zero hashtags**.
-4. **Thumbnail Lookup / Generation:** Uses existing `9:16` viral thumbnail or generates one via `generate_viral_thumbnail()` (YuNet DNN face climax frame + Impact bold typography + gradient + arrow + badge).
-5. **Pre-Flight Checklist Gate:** Runs `run_preflight()` (file integrity, video+audio streams, `30–180s` duration, non-empty unique `#shorts` title, clean description, thumbnail exists, allowed streamer, not duplicate). Any failure keeps the clip local.
+4. **On-Demand Thumbnail Generation:** Generates a `9:16` viral thumbnail via `generate_viral_thumbnail()` **only** when a clip is selected for YouTube upload (YuNet DNN face climax frame + Impact bold typography + gradient + arrow + badge).
+5. **Pre-Flight Checklist Gate:** Runs `run_preflight()` (file integrity, video+audio streams — allowing intentional `silent`/`physical_comedy` clips while blocking broken zero-audio live clips — `30–180s` duration, non-empty unique `#shorts` title, clean description, thumbnail exists, allowed streamer, not duplicate). Any failure keeps the clip local.
 6. **YouTube Studio Duplicate Check & Upload:** Playwright opens Studio, scans existing titles to block duplicates, attaches `.mp4` (waits up to 180s for upload), fills title & description, attaches custom thumbnail, selects **Not made for kids**, sets Visibility = **Public**, and publishes.
 7. **Post-Upload Verification (`Pending` → `Public`):** Polls YouTube Studio (up to 60s across reloads while processing/HD checks complete) to confirm `Public` status, records `youtube_url` + `published_at` in PostgreSQL `workflow_meta`, and prunes the local `.mp4` and `.jpg` files.
 
@@ -88,11 +88,11 @@ Selection happens **dynamically at upload time** (after the 35-min gap finishes)
 
 ## What to Avoid (Hard Production Bans)
 
-- **NO `#` hashtags in descriptions** — keep `#shorts` strictly at the end of the video **title**; hashtags in descriptions trigger spam/zero-view suppression.
+- **NO `#` hashtags in descriptions** — keep `#shorts` strictly for upload/description compliance, not in the visible headline; spammy hashtag blocks trigger zero-view suppression.
 - **NO AI analysis / score hype text in descriptions** — never include lines like *"Opens directly on a high tension..."* or intensity numbers.
 - **NO abandoned Drafts in YouTube Studio** — failed uploads are discarded; any leftover `Draft` is automatically purged by the 3-hour Audit Watchdog.
 - **NO dead-air Frame-0 pre-rolls** — the opening `0.0–1.5s` must start on peak action/speech/emotion (`frame0_motion_threshold` & `acoustic_flux_threshold`).
-- **NO zero-audio clips, files `< 30s`, or files `> 180s`**.
+- **NO broken zero-audio live clips, files `< 30s`, or files `> 180s`** (intentional `silent` / `physical_comedy` clips are allowed).
 - **NO duplicate titles** or blocked streamers (any handle configured in `BLOCKED_STREAMERS` in `.env`).
 
 See [UPLOAD_CHECKLIST.md](technical/guides/UPLOAD_CHECKLIST.md) and [SYSTEM_MASTER_CHECKLIST.md](technical/audits/SYSTEM_MASTER_CHECKLIST.md) for the complete item-by-item gatekeeper rules.
