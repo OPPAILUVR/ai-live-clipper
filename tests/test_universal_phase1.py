@@ -24,6 +24,7 @@ from src.services.live_clipper.content_router import (
 from src.services.live_clipper.hook_boundary import snap_hook_to_words
 from src.services.live_clipper.jump_cut_editor import compute_keep_intervals
 from src.services.live_clipper.moment_evaluator import _parse_candidate_moments_json
+from src.services.live_clipper.story_condenser import should_condense_clip, snap_spans_to_segments
 from src.utils.script_virality_scorer import score_clip_script
 from src.utils.upload_preflight_checklist import run_preflight
 
@@ -147,6 +148,24 @@ def test_json_repair_recovers_malformed_moments() -> None:
     assert _parse_candidate_moments_json("Sorry, I cannot process that.") == []
 
 
+def test_story_condenser_gating_and_snapping() -> None:
+    assert should_condense_clip(142.0, has_audio=True, media_mode="live", emotion_category="shock_outrage", segment_count=20)
+    assert not should_condense_clip(62.0, has_audio=True, media_mode="live", emotion_category="shock_outrage", segment_count=15)
+    assert not should_condense_clip(142.0, has_audio=True, media_mode="movie", emotion_category="action_climax", segment_count=20)
+    assert not should_condense_clip(142.0, has_audio=False, media_mode="silent", emotion_category="physical_comedy", segment_count=0)
+
+    segs = [
+        {"start": 0.0, "end": 10.0, "text": "Setup sentence one."},
+        {"start": 10.5, "end": 22.0, "text": "Setup sentence two."},
+        {"start": 25.0, "end": 48.0, "text": "Rambling filler."},
+        {"start": 50.0, "end": 65.0, "text": "Strong closing payoff."},
+    ]
+    spans = snap_spans_to_segments([[0.5, 21.5], [50.2, 64.5]], segs, 70.0)
+    assert len(spans) == 2, f"Expected 2 snapped spans, got {spans}"
+    assert spans[0][0] == 0.0 and spans[0][1] <= 22.2
+    assert spans[1][0] >= 48.0 and spans[1][1] <= 65.2
+
+
 def test_jump_cut_pause_preservation() -> None:
     sr = 16000
     # 12s tone -> 0.6s pause (MUST be preserved) -> 10s tone -> 2.5s dead air (MUST be cut) -> 12s tone
@@ -231,6 +250,7 @@ def main() -> None:
     test_virality_scorer_genre_awareness()
     test_hook_snaps_to_word_boundaries()
     test_json_repair_recovers_malformed_moments()
+    test_story_condenser_gating_and_snapping()
     test_jump_cut_pause_preservation()
     test_preflight_silent_vs_broken_live()
     print("ALL PHASE 1 TESTS PASSED")

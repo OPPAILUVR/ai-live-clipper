@@ -234,7 +234,7 @@ def is_repetitive_or_generic(title: str, existing_norm_set: set[str], existing_r
     if not norm or norm in GENERIC_OR_REPETITIVE_TITLES or norm in existing_norm_set:
         return True
     words = clean.split()
-    if len(words) < 3 or len(words) > 8:
+    if len(words) < 3 or len(words) > 9:
         return True
     for raw in existing_raw_list:
         norm_r = normalize_title(raw)

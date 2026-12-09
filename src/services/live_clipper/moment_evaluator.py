@@ -40,6 +40,7 @@ from .hook_boundary import HOOK_MAX_S, LEAD_PAD_S, TAIL_PAD_S, collect_clip_word
 from .jump_cut_editor import _map_clip_time, apply_jump_cuts_ffmpeg, compute_keep_intervals, remap_segments_for_keep_intervals
 from .multimodal_signals import analyze_audio_prosody, analyze_facecam_arousal, build_storyboard_grid
 from .profanity_filter import censor_profanity_text, extract_profanity_intervals
+from .story_condenser import condense_clip_spans, should_condense_clip, stitch_spans_with_fades
 from .streamer_repository import record_event
 from .subtitles_and_titles import (
     _whisper_async_lock,
@@ -821,10 +822,11 @@ This collective intelligence is derived from 500+ top-performing clips across al
      * Routine walking/transition filler, flat exposition dumps that fail the Stranger Test, or static idle moments.
      * Filler/stumbled openings ("um", "uh", "so people...", "like look...") on commentary clips.
 
-CRITICAL REQUIREMENT - 100% UNIQUE, CURIOSITY-FORCING TITLES ("hook_title"), DESCRIPTIVE THUMBNAIL HOOK ("thumbnail_hook"), & COLD-OPEN HOOK:
-- Every "hook_title" (YouTube title) MUST be 3 to 6 words + a single "😭" emoji at the end (NO quotes, NO hashtags like #shorts, NEVER spoil who or what happened — use pure open-loop curiosity/reaction phrases).
-- Style examples ONLY (DO NOT reuse or copy these exact phrases — always invent a fresh, distinct reaction/curiosity phrase tailored to the clip's emotion): "Nobody Could've Expected This 😭", "This Is Actually Insane 😭", "Not One Lie Told 😭", "He Got What He Deserved 😭".
-- Every "thumbnail_hook" (burned onto the thumbnail image) MUST be a descriptive 4–7 word headline naming who/what happened (plain text, NO quotes, NO hashtags, NO emojis, e.g. "Streamer Calls Out Controversial Take").
+CRITICAL REQUIREMENT - SPECIFIC, SEARCHABLE TITLES ("hook_title"), THUMBNAIL HOOK ("thumbnail_hook"), & COLD-OPEN HOOK:
+- Every "hook_title" (YouTube title) MUST be a specific, searchable 5 to 8 word headline naming the exact person, topic, or conflict (plain text, NO quotes, NO hashtags like #shorts, NO emojis).
+- Good examples: "Asmongold Mocks Outrage Over Virtual GTA Kills", "Pennsylvania Woman Leads Teens in Porch Attack", "Bobby Calls Out NFL Naming Logic".
+- FORBIDDEN generic clickbait templates: "He Immediately Lost His Mind 😭", "You Cannot Make This Up 😭", "Nobody Could've Expected This 😭", "This Is Actually Insane 😭".
+- Every "thumbnail_hook" (burned onto the thumbnail image on upload) MUST be a punchy 4–7 word headline naming who/what happened (plain text, NO quotes, NO hashtags, NO emojis).
 - Also pick a 1.5s–5s (5–14 word) sharpest COMPLETE verdict/reaction sentence from inside this clip ("cold_open_start" / "cold_open_end") to play as a cold-open hook BEFORE the main clip starts. Copy that sentence VERBATIM from the transcript into "cold_open_text" (exact spoken words, start to finish, never a fragment) so it can be aligned to word timestamps, and split it into 2 short uppercase banner lines ("cold_open_line1" and "cold_open_line2", 2–4 words each).
 - DO NOT repeat or resemble:
 {recent_titles_clause}
@@ -834,7 +836,7 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
   {{
     "start_time": "MM:SS",
     "end_time": "MM:SS",
-    "hook_title": "Unique 3-6 word curiosity title 😭",
+    "hook_title": "Specific 5-8 word searchable headline (no emojis)",
     "thumbnail_hook": "Descriptive 4-7 word headline for thumbnail",
     "cold_open_start": "MM:SS",
     "cold_open_end": "MM:SS",
@@ -1141,13 +1143,56 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
             subprocess.run, extract_cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
         )
 
-        # Pause-preserving auto jump-cuts (disabled for comedy/drama/action/silent/music)
+        # Smart Multi-Span Story Condensation (>85s dialogue clips -> 50-85s complete story with Blind Stranger Check)
         clip_segments = segments
         clip_end_s = end_s
         has_audio = await asyncio.to_thread(ffprobe_has_audio, temp_source)
         preserve_pauses = bool(moment.get("preserve_pauses", False))
         applied_keep_intervals: Optional[List[Tuple[float, float]]] = None
-        if should_apply_jump_cuts(content_profile, has_audio, emotion_cat or None, preserve_pauses):
+        was_condensed = False
+        orig_duration_s = duration
+        condensation_meta: Optional[Dict[str, Any]] = None
+
+        in_range_seg_count = sum(
+            1 for s in segments
+            if float(s.get("end", 0.0)) > start_s and float(s.get("start", 0.0)) < clip_end_s and str(s.get("text", "")).strip()
+        )
+        if should_condense_clip(duration, has_audio, content_profile.mode, emotion_cat or None, in_range_seg_count):
+            cond_res = await condense_clip_spans(
+                segments=segments,
+                clip_start_s=start_s,
+                clip_end_s=clip_end_s,
+                streamer_name=session.streamer_name,
+                reason=str(moment.get("reason") or ""),
+            )
+            if cond_res:
+                cond_source = analysis_dir / f"source_cond_{clip_id[:8]}.mp4"
+                ok_cond = await asyncio.to_thread(
+                    stitch_spans_with_fades, temp_source, cond_source, cond_res["keep_spans"], has_audio
+                )
+                if ok_cond:
+                    cond_source.replace(temp_source)
+                    clip_segments = remap_segments_for_keep_intervals(segments, start_s, clip_end_s, cond_res["keep_spans"])
+                    applied_keep_intervals = list(cond_res["keep_spans"])
+                    duration = cond_res["condensed_duration"]
+                    clip_end_s = start_s + duration
+                    if cond_res.get("stitched_transcript"):
+                        clip_transcript = cond_res["stitched_transcript"]
+                    was_condensed = True
+                    condensation_meta = {
+                        "original_duration_s": round(orig_duration_s, 2),
+                        "condensed_duration_s": duration,
+                        "keep_spans": cond_res["keep_spans"],
+                        "blind_check": cond_res["blind_check"],
+                    }
+                    logger.info(
+                        "Condensed long clip for %s (%.1fs -> %.1fs, %d spans, blind=%s)",
+                        session.streamer_name, orig_duration_s, duration,
+                        len(cond_res["keep_spans"]), cond_res["blind_check"].get("verdict"),
+                    )
+
+        # Pause-preserving auto jump-cuts (disabled for already-condensed clips & comedy/drama/action/silent/music)
+        if (not was_condensed) and should_apply_jump_cuts(content_profile, has_audio, emotion_cat or None, preserve_pauses):
             try:
                 keep_intervals = await asyncio.to_thread(
                     compute_keep_intervals,
@@ -1381,6 +1426,8 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
             "pragmatic_reasoning": moment.get("pragmatic_reasoning"),
             "preserve_pauses": preserve_pauses,
             "has_audio": has_audio,
+            "condensed": was_condensed,
+            "condensation": condensation_meta,
             "is_gameplay": bool(moment.get("is_gameplay", False)),
             "thumbnail_hook": thumbnail_hook_clean,
             "clip_transcript": clip_transcript,
