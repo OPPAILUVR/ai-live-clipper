@@ -2,11 +2,11 @@
 """
 Dedicated YouTube Upload & Publishing Worker (Worker 3) for SupoClip.
 
-2-2-2 PEAK VIRALITY SLOT SCHEDULE (Optimized for US & Canada Audience):
-- Slot 1 (Morning): 07:30 - 09:00 EST -> 2 videos
-- Slot 2 (Midday / Lunch): 13:00 - 14:30 EST -> 2 videos
-- Slot 3 (Dual-Coast Prime Night): 21:30 - 23:00 EST -> 2 videos
-Total: 6 videos per day.
+1-1-1 PEAK VIRALITY SLOT SCHEDULE (Optimized for US & Canada Audience):
+- Slot 1 (Morning): 07:30 - 09:00 EST -> 1 video
+- Slot 2 (Midday / Lunch): 13:00 - 14:30 EST -> 1 video
+- Slot 3 (Dual-Coast Prime Night): 21:30 - 23:00 EST -> 1 video
+Total: 3 videos per day.
 
 Selection Rule:
 - Strictly queries unuploaded clips ordered by virality_score DESC.
@@ -71,7 +71,7 @@ UPLOAD_SLOTS = [
         "name": "Slot 1 (Morning)",
         "start": dtime(7, 30),
         "end": dtime(9, 0),
-        "target_count": 2,
+        "target_count": 1,
     },
     {
         "id": "slot_2",
@@ -742,13 +742,13 @@ class YouTubeUploadWorker:
 
     async def run(self) -> None:
         """
-        Main autonomous execution loop enforcing 2-2-2 Slot Upload Policy.
-        Slot 1: 07:30 - 09:00 EST (Morning) -> 2 videos
-        Slot 2: 13:00 - 14:30 EST (Midday / Lunch) -> 2 videos
-        Slot 3: 21:30 - 23:00 EST (Prime Night)    -> 2 videos
-        Total: 6 videos / day, strictly selecting top virality score clips.
+        Main autonomous execution loop enforcing 1-1-1 Slot Upload Policy.
+        Slot 1: 07:30 - 09:00 EST (Morning)        -> 1 video
+        Slot 2: 13:00 - 14:30 EST (Midday / Lunch) -> 1 video
+        Slot 3: 21:30 - 23:00 EST (Prime Night)    -> 1 video
+        Total: 3 videos / day, strictly selecting top virality score clips.
         """
-        logger.info("🎯 YouTube 2-2-2 Slot Upload Worker STARTED.")
+        logger.info("🎯 YouTube 1-1-1 Slot Upload Worker STARTED.")
         logger.info("📅 Active Schedule (EST / America/New_York):")
         for s in UPLOAD_SLOTS:
             logger.info("   • %s: %s - %s EST (Target: %d videos)", s["name"], s["start"].strftime("%H:%M"), s["end"].strftime("%H:%M"), s["target_count"])

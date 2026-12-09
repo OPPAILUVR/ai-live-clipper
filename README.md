@@ -60,13 +60,13 @@ Open **http://localhost:8090** in your browser to create your local account, mon
 
 ---
 
-## Upload Schedule & Timing (2-1-1 EST Peak Slots)
+## Upload Schedule & Timing (1-1-1 EST Peak Slots)
 
-All uploads run on **US/Canada Eastern Time (`America/New_York`)**, targeting **4 videos/day** with a mandatory **35-minute gap** between uploads inside the same slot:
+All uploads run on **US/Canada Eastern Time (`America/New_York`)**, targeting **3 videos/day** (1 video per slot):
 
 | Slot | Time Window (EST) | Target Uploads | Intra-Slot Gap | Selection Rule |
 |---|---|---|---|---|
-| **Slot 1 (Morning)** | `07:30 – 09:00 EST` | 2 videos | 35 minutes | Highest `virality_score` + streamer interleave |
+| **Slot 1 (Morning)** | `07:30 – 09:00 EST` | 1 video | — | Highest `virality_score` + streamer interleave |
 | **Slot 2 (Midday / Lunch)** | `13:00 – 14:30 EST` | 1 video | — | Highest `virality_score` + streamer interleave |
 | **Slot 3 (Prime Night)** | `21:30 – 23:00 EST` | 1 video | — | Highest `virality_score` + streamer interleave |
 
