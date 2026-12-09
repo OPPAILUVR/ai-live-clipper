@@ -672,7 +672,9 @@ class HeadlessYouTubeUploader:
                 # =====================================================================
                 logger.info("🔍 POST-UPLOAD VERIFICATION: Navigating to Shorts table to verify Public status...")
                 await page.goto(content_url, timeout=45000, wait_until="domcontentloaded")
-                await asyncio.sleep(4)
+                await asyncio.sleep(3)
+                await self._dismiss_unsupported_browser_interstitial(page)
+                await asyncio.sleep(3)
 
                 matched_row = None
                 matched_text = ""
