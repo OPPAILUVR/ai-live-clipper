@@ -65,7 +65,7 @@ def apply_context_preroll_and_postroll(
     end_s: float,
     segments: List[Dict[str, Any]],
     min_duration: float = 30.0,
-    max_duration: float = 90.0,
+    max_duration: float = 175.0,
     target_sweet_spot: float = 60.0,
     source_duration: Optional[float] = None,
 ) -> tuple[float, float, float]:

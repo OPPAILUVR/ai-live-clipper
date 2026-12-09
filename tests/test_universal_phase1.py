@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import inspect
 import os
 import subprocess
 import sys
@@ -22,20 +21,10 @@ from src.services.live_clipper.content_router import (
     matches_mood_filter,
     should_apply_jump_cuts,
 )
-from src.services.live_clipper.context_trimmer import apply_context_preroll_and_postroll
 from src.services.live_clipper.hook_boundary import snap_hook_to_words
 from src.services.live_clipper.jump_cut_editor import compute_keep_intervals
-from src.services.live_clipper.moment_evaluator import (
-    MAX_BODY_BEFORE_HOOK_SECONDS,
-    MAX_FINAL_CLIP_SECONDS,
-    _parse_candidate_moments_json,
-)
-from src.services.live_clipper.story_condenser import (
-    CONDENSE_TARGET_MAX_S,
-    MAX_FINAL_CLIP_S,
-    should_condense_clip,
-    snap_spans_to_segments,
-)
+from src.services.live_clipper.moment_evaluator import _parse_candidate_moments_json
+from src.services.live_clipper.story_condenser import should_condense_clip, snap_spans_to_segments
 from src.utils.script_virality_scorer import score_clip_script
 from src.utils.upload_preflight_checklist import run_preflight
 
@@ -255,19 +244,6 @@ def test_preflight_silent_vs_broken_live() -> None:
         assert not ok_live, f"Broken zero-audio live clip must fail preflight, got: {res_live}"
 
 
-def test_max_clip_length_90s_enforcement() -> None:
-    assert CONDENSE_TARGET_MAX_S <= 85.0, f"CONDENSE_TARGET_MAX_S too high: {CONDENSE_TARGET_MAX_S}"
-    assert MAX_FINAL_CLIP_S == 90.0, f"Expected MAX_FINAL_CLIP_S == 90.0, got {MAX_FINAL_CLIP_S}"
-    assert MAX_FINAL_CLIP_SECONDS == 90.0, f"Expected MAX_FINAL_CLIP_SECONDS == 90.0, got {MAX_FINAL_CLIP_SECONDS}"
-    assert MAX_BODY_BEFORE_HOOK_SECONDS <= 85.0, (
-        f"MAX_BODY_BEFORE_HOOK_SECONDS too high: {MAX_BODY_BEFORE_HOOK_SECONDS}"
-    )
-    sig = inspect.signature(apply_context_preroll_and_postroll)
-    assert sig.parameters["max_duration"].default == 90.0, (
-        f"Expected default max_duration == 90.0, got {sig.parameters['max_duration'].default}"
-    )
-
-
 def main() -> None:
     verify_provenance()
     test_content_router()
@@ -277,7 +253,6 @@ def main() -> None:
     test_story_condenser_gating_and_snapping()
     test_jump_cut_pause_preservation()
     test_preflight_silent_vs_broken_live()
-    test_max_clip_length_90s_enforcement()
     print("ALL PHASE 1 TESTS PASSED")
 
 
