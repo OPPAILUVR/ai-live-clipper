@@ -1663,6 +1663,9 @@
     let libraryCache = [];
     let streamersCache = [];
     let libMode = "grid";
+    let currentView = "live";
+    let autoPollTimer = null;
+    let lastLibrarySig = "";
 
     const ICONS = {
       youtube: `<svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.5 12 3.5 12 3.5s-7.5 0-9.4.6A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.6 9.4.6 9.4.6s7.5 0 9.4-.6a3 3 0 0 0 2.1-2.1A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg>`,
@@ -1733,10 +1736,29 @@
     }
 
     async function logout() {
+      stopAutoPoll();
       await api("/api/auth/logout", { method: "POST" });
       currentUser = null;
+      lastLibrarySig = "";
       document.getElementById("app-shell").classList.add("hidden");
       document.getElementById("auth-screen").classList.remove("hidden");
+    }
+
+    function startAutoPoll() {
+      stopAutoPoll();
+      autoPollTimer = setInterval(() => {
+        if (!currentUser || document.hidden) return;
+        loadSystemStatus();
+        if (currentView === "library") loadLibrary(true);
+        else if (currentView === "live") loadStreamers();
+      }, 10000);
+    }
+
+    function stopAutoPoll() {
+      if (autoPollTimer) {
+        clearInterval(autoPollTimer);
+        autoPollTimer = null;
+      }
     }
 
     function enterApp(user) {
@@ -1751,6 +1773,7 @@
       document.getElementById("settings-name").textContent = user.name;
       document.getElementById("settings-email").textContent = user.email;
       switchView("live");
+      startAutoPoll();
     }
 
     function toggleSidebar() {
@@ -1774,6 +1797,7 @@
     }
 
     function switchView(view) {
+      currentView = view;
       ["live", "library", "settings"].forEach(v => {
         document.getElementById(`view-${v}`).classList.toggle("hidden", v !== view);
         document.querySelector(`.nav-item[data-view="${v}"]`).classList.toggle("active", v === view);
@@ -1983,11 +2007,30 @@
         </div>`;
     }
 
-    async function loadLibrary() {
+    async function loadLibrary(silent = false) {
       const scope = document.getElementById("lib-scope").value;
       const grid = document.getElementById("library-grid");
-      grid.innerHTML = `<div class="studio-panel" style="grid-column:1/-1;color:var(--text-muted);">Loading Clip Library...</div>`;
-      const { clips } = await api(`/api/library?scope=${scope}&limit=250`);
+      if (!silent) {
+        grid.innerHTML = `<div class="studio-panel" style="grid-column:1/-1;color:var(--text-muted);">Loading Clip Library...</div>`;
+      }
+      let clips;
+      try {
+        ({ clips } = await api(`/api/library?scope=${scope}&limit=250`));
+      } catch (err) {
+        if (!silent) throw err;
+        return;
+      }
+      const sig = clips.map(c => `${c.id}:${c.uploaded ? 1 : 0}:${c.virality_score || 0}:${c.thumb_url ? 1 : 0}`).join("|");
+      if (silent && sig === lastLibrarySig) return;
+
+      if (silent && lastLibrarySig) {
+        const oldIds = new Set(libraryCache.map(c => c.id));
+        const newCount = clips.filter(c => !oldIds.has(c.id)).length;
+        if (newCount > 0) {
+          showToast(`${newCount} new clip${newCount > 1 ? "s" : ""} ready!`);
+        }
+      }
+      lastLibrarySig = sig;
       libraryCache = clips;
 
       const sel = document.getElementById("lib-streamer");
