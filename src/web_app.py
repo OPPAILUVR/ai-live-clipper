@@ -465,9 +465,11 @@ async def get_system_status(
     # Detect only workers running inside THIS live-clipper project directory
     workers = {"live_stream_worker": False, "youtube_upload_worker": False, "web_app": True}
     try:
-        ps = subprocess.run(["pgrep", "-af", "live_stream_worker|youtube_upload_worker"], capture_output=True, text=True)
+        ps = subprocess.run(["ps", "-axo", "pid=,command="], capture_output=True, text=True)
         root_resolved = str(root_dir.resolve())
         for line in ps.stdout.splitlines():
+            if "live_stream_worker" not in line and "youtube_upload_worker" not in line:
+                continue
             parts = line.strip().split(None, 1)
             if len(parts) < 2:
                 continue
