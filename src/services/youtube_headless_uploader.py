@@ -130,8 +130,18 @@ class HeadlessYouTubeUploader:
         """Launches an isolated persistent browser context with an exclusive cross-process profile lock."""
         lock_path = self.profile_dir.parent / ".youtube_profile.lock"
         lock_path.parent.mkdir(parents=True, exist_ok=True)
-        lock_fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
-        await asyncio.to_thread(fcntl.flock, lock_fd, fcntl.LOCK_EX)
+        lock_fd: Optional[int] = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
+        acquired = False
+        for _ in range(120):
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                acquired = True
+                break
+            except BlockingIOError:
+                await asyncio.sleep(0.5)
+        if not acquired:
+            os.close(lock_fd)
+            raise TimeoutError("Timed out waiting for another YouTube Studio browser session to finish.")
 
         def _release_lock() -> None:
             nonlocal lock_fd
@@ -169,6 +179,15 @@ class HeadlessYouTubeUploader:
             except Exception:
                 launch_kwargs["user_agent"] = _resolve_chromium_user_agent(p)
                 context = await p.chromium.launch_persistent_context(**launch_kwargs)
+            orig_close = context.close
+
+            async def _locked_close(*c_args, **c_kwargs):
+                try:
+                    return await orig_close(*c_args, **c_kwargs)
+                finally:
+                    _release_lock()
+
+            context.close = _locked_close  # type: ignore[method-assign]
             context.on("close", lambda *_: _release_lock())
         except Exception:
             _release_lock()
