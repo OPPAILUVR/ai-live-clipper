@@ -387,7 +387,7 @@ async def get_system_status(
     slots = [
         ("Slot 1 (Morning)", dtime(7, 30), dtime(9, 0)),
         ("Slot 2 (Midday Lunch)", dtime(13, 0), dtime(14, 30)),
-        ("Slot 3 (Prime Night)", dtime(22, 0), dtime(23, 30)),
+        ("Slot 3 (Prime Night)", dtime(21, 30), dtime(23, 0)),
     ]
     active_slot = None
     next_slot_label = ""

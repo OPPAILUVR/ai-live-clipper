@@ -68,7 +68,7 @@ All uploads run on **US/Canada Eastern Time (`America/New_York`)**, targeting **
 |---|---|---|---|---|
 | **Slot 1 (Morning)** | `07:30 – 09:00 EST` | 2 videos | 35 minutes | Highest `virality_score` + streamer interleave |
 | **Slot 2 (Midday / Lunch)** | `13:00 – 14:30 EST` | 1 video | — | Highest `virality_score` + streamer interleave |
-| **Slot 3 (Prime Night)** | `22:00 – 23:30 EST` | 1 video | — | Highest `virality_score` + streamer interleave |
+| **Slot 3 (Prime Night)** | `21:30 – 23:00 EST` | 1 video | — | Highest `virality_score` + streamer interleave |
 
 Selection happens **dynamically at upload time** (after the 35-min gap finishes) so any higher-scoring clip generated during the wait window is picked first.
 

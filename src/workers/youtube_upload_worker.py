@@ -5,7 +5,7 @@ Dedicated YouTube Upload & Publishing Worker (Worker 3) for SupoClip.
 2-2-2 PEAK VIRALITY SLOT SCHEDULE (Optimized for US & Canada Audience):
 - Slot 1 (Morning): 07:30 - 09:00 EST -> 2 videos
 - Slot 2 (Midday / Lunch): 13:00 - 14:30 EST -> 2 videos
-- Slot 3 (Dual-Coast Prime Night): 22:00 - 23:30 EST -> 2 videos
+- Slot 3 (Dual-Coast Prime Night): 21:30 - 23:00 EST -> 2 videos
 Total: 6 videos per day.
 
 Selection Rule:
@@ -83,8 +83,8 @@ UPLOAD_SLOTS = [
     {
         "id": "slot_3",
         "name": "Slot 3 (Dual-Coast Prime Night)",
-        "start": dtime(22, 0),
-        "end": dtime(23, 30),
+        "start": dtime(21, 30),
+        "end": dtime(23, 0),
         "target_count": 1,
     },
 ]
@@ -745,7 +745,7 @@ class YouTubeUploadWorker:
         Main autonomous execution loop enforcing 2-2-2 Slot Upload Policy.
         Slot 1: 07:30 - 09:00 EST (Morning) -> 2 videos
         Slot 2: 13:00 - 14:30 EST (Midday / Lunch) -> 2 videos
-        Slot 3: 22:00 - 23:30 EST (Prime Night)    -> 2 videos
+        Slot 3: 21:30 - 23:00 EST (Prime Night)    -> 2 videos
         Total: 6 videos / day, strictly selecting top virality score clips.
         """
         logger.info("🎯 YouTube 2-2-2 Slot Upload Worker STARTED.")
