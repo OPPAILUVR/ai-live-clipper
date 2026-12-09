@@ -136,21 +136,29 @@ class HeadlessYouTubeUploader:
             "--window-size=1280,800",
         ]
 
-        context = await p.chromium.launch_persistent_context(
-            user_data_dir=str(self.profile_dir),
-            headless=self.headless,
-            viewport={"width": 1280, "height": 800},
-            args=args,
-            user_agent=_resolve_chromium_user_agent(p),
-        )
+        launch_kwargs = {
+            "user_data_dir": str(self.profile_dir),
+            "headless": self.headless,
+            "viewport": {"width": 1280, "height": 800},
+            "args": args,
+            "ignore_default_args": ["--enable-automation"],
+            "user_agent": _resolve_chromium_user_agent(p),
+        }
+        try:
+            context = await p.chromium.launch_persistent_context(channel="chrome", **launch_kwargs)
+        except Exception:
+            context = await p.chromium.launch_persistent_context(**launch_kwargs)
         await context.add_init_script("""
             Object.defineProperty(navigator, 'webdriver', {
                 get: () => undefined
             });
         """)
 
-        # Import exported cookies only when valid auth cookies exist so blank files don't overwrite profile state.
-        if self.cookies_file.exists():
+        # Only bootstrap from exported cookies when the persistent profile has no active auth session.
+        # Overwriting a live profile with older cookies revokes Google's rotating session tokens.
+        existing_cookies = await context.cookies()
+        has_profile_auth = any(c.get("name") in _AUTH_COOKIE_NAMES for c in existing_cookies)
+        if not has_profile_auth and self.cookies_file.exists():
             try:
                 with open(self.cookies_file, "r", encoding="utf-8") as f:
                     raw_cookies = json.load(f)
@@ -158,7 +166,7 @@ class HeadlessYouTubeUploader:
                 has_auth = any(c.get("name") in _AUTH_COOKIE_NAMES for c in formatted_cookies)
                 if formatted_cookies and has_auth:
                     await context.add_cookies(formatted_cookies)
-                    logger.info("Loaded %d authenticated cookies from %s", len(formatted_cookies), self.cookies_file)
+                    logger.info("Bootstrapped %d authenticated cookies from %s", len(formatted_cookies), self.cookies_file)
             except Exception as e:
                 logger.warning("Could not load cookies from %s: %s", self.cookies_file, e)
 
