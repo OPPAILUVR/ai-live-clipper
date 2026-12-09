@@ -572,9 +572,10 @@ class YouTubeUploadWorker:
                     try:
                         logger.info("🛡️ Triggering Scheduled 3-Hour Master Checklist Compliance Audit...")
                         await SystemAuditWatchdog.run_full_system_audit()
-                        self.last_compliance_audit_time = now_ts
                     except Exception as comp_err:
                         logger.error("System compliance audit notice: %s", comp_err)
+                    finally:
+                        self.last_compliance_audit_time = now_ts
 
                 # 2. Periodic closed-loop performance audit (every 6 hours)
                 if now_ts - self.last_audit_time >= 6 * 3600:

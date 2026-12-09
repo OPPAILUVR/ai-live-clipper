@@ -5,6 +5,7 @@ Runs 100% in the background via Playwright with NO GUI, NO window stealing,
 and NO file-dialog popups, allowing the user to use their Mac completely freely.
 """
 
+import fcntl
 import os
 import re
 import sys
@@ -126,28 +127,53 @@ class HeadlessYouTubeUploader:
             logger.debug("Notice saving refreshed session state: %s", exc)
 
     async def get_context(self, p) -> BrowserContext:
-        """Launches an isolated persistent browser context in the background."""
-        _clear_stale_profile_locks(self.profile_dir)
-        args = [
-            "--disable-blink-features=AutomationControlled",
-            "--no-sandbox",
-            "--disable-setuid-sandbox",
-            "--disable-infobars",
-            "--window-size=1280,800",
-        ]
+        """Launches an isolated persistent browser context with an exclusive cross-process profile lock."""
+        lock_path = self.profile_dir.parent / ".youtube_profile.lock"
+        lock_path.parent.mkdir(parents=True, exist_ok=True)
+        lock_fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR, 0o600)
+        await asyncio.to_thread(fcntl.flock, lock_fd, fcntl.LOCK_EX)
 
-        launch_kwargs = {
-            "user_data_dir": str(self.profile_dir),
-            "headless": self.headless,
-            "viewport": {"width": 1280, "height": 800},
-            "args": args,
-            "ignore_default_args": ["--enable-automation"],
-        }
+        def _release_lock() -> None:
+            nonlocal lock_fd
+            if lock_fd is not None:
+                fd_to_close = lock_fd
+                lock_fd = None
+                try:
+                    fcntl.flock(fd_to_close, fcntl.LOCK_UN)
+                except OSError:
+                    pass
+                try:
+                    os.close(fd_to_close)
+                except OSError:
+                    pass
+
         try:
-            context = await p.chromium.launch_persistent_context(channel="chrome", **launch_kwargs)
+            _clear_stale_profile_locks(self.profile_dir)
+            args = [
+                "--disable-blink-features=AutomationControlled",
+                "--no-sandbox",
+                "--disable-setuid-sandbox",
+                "--disable-infobars",
+                "--window-size=1280,800",
+            ]
+
+            launch_kwargs = {
+                "user_data_dir": str(self.profile_dir),
+                "headless": self.headless,
+                "viewport": {"width": 1280, "height": 800},
+                "args": args,
+                "ignore_default_args": ["--enable-automation"],
+            }
+            try:
+                context = await p.chromium.launch_persistent_context(channel="chrome", **launch_kwargs)
+            except Exception:
+                launch_kwargs["user_agent"] = _resolve_chromium_user_agent(p)
+                context = await p.chromium.launch_persistent_context(**launch_kwargs)
+            context.on("close", lambda *_: _release_lock())
         except Exception:
-            launch_kwargs["user_agent"] = _resolve_chromium_user_agent(p)
-            context = await p.chromium.launch_persistent_context(**launch_kwargs)
+            _release_lock()
+            raise
+
         await context.add_init_script("""
             Object.defineProperty(navigator, 'webdriver', {
                 get: () => undefined
@@ -181,6 +207,7 @@ class HeadlessYouTubeUploader:
                 logger.info("Navigating to YouTube Studio in background to check login status...")
                 await page.goto("https://studio.youtube.com", timeout=45000, wait_until="domcontentloaded")
                 await asyncio.sleep(2)
+                await self._dismiss_unsupported_browser_interstitial(page)
                 current_url = page.url
                 
                 if "accounts.google.com" in current_url:
@@ -332,6 +359,7 @@ class HeadlessYouTubeUploader:
             return m.group(1)
         await page.goto("https://studio.youtube.com", timeout=45000, wait_until="domcontentloaded")
         await asyncio.sleep(2)
+        await self._dismiss_unsupported_browser_interstitial(page)
         m = re.search(r"/channel/([^/?#]+)", page.url or "")
         return m.group(1) if m else None
 

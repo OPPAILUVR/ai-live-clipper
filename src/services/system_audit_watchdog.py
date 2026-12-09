@@ -209,7 +209,7 @@ class SystemAuditWatchdog:
         studio_res = await cls.audit_youtube_studio()
 
         # Calibration matrix verification
-        cal_matrix_file = ROOT_DIR / "research" / "benchmark_bank" / "ground_truth_calibration_matrix.json"
+        cal_matrix_file = BACKEND_DIR / "research" / "benchmark_bank" / "ground_truth_calibration_matrix.json"
         matrix_valid = cal_matrix_file.exists() and cal_matrix_file.stat().st_size > 500
 
         all_passed = (
@@ -254,6 +254,7 @@ class SystemAuditWatchdog:
         existing_logs.append(audit_entry)
         # Keep latest 100 audit entries
         existing_logs = existing_logs[-100:]
+        AUDIT_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
         with open(AUDIT_LOG_FILE, "w", encoding="utf-8") as f:
             json.dump(existing_logs, f, indent=2)
 
