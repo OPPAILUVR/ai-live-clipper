@@ -142,11 +142,11 @@ class HeadlessYouTubeUploader:
             "viewport": {"width": 1280, "height": 800},
             "args": args,
             "ignore_default_args": ["--enable-automation"],
-            "user_agent": _resolve_chromium_user_agent(p),
         }
         try:
             context = await p.chromium.launch_persistent_context(channel="chrome", **launch_kwargs)
         except Exception:
+            launch_kwargs["user_agent"] = _resolve_chromium_user_agent(p)
             context = await p.chromium.launch_persistent_context(**launch_kwargs)
         await context.add_init_script("""
             Object.defineProperty(navigator, 'webdriver', {
