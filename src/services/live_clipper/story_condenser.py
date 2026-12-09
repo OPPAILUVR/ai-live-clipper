@@ -15,9 +15,10 @@ from .buffer_manager import _ffmpeg_path
 
 logger = logging.getLogger(__name__)
 
-CONDENSE_TRIGGER_S = 85.0
+MAX_FINAL_CLIP_S = 90.0
+CONDENSE_TRIGGER_S = 84.0
 CONDENSE_TARGET_MIN_S = 45.0
-CONDENSE_TARGET_MAX_S = 85.0
+CONDENSE_TARGET_MAX_S = 84.0
 CONTINUOUS_ONLY_MODES = {"movie", "silent", "music"}
 CONTINUOUS_ONLY_EMOTIONS = {"action_climax", "physical_comedy", "music_performance"}
 
@@ -241,7 +242,7 @@ Respond ONLY with JSON:
 
         spans = snap_spans_to_segments(plan1["keep_spans"], rel_segments, clip_dur)
         cond_dur = round(sum(e - s for s, e in spans), 2)
-        if len(spans) < 2 or not (35.0 <= cond_dur <= 90.0) or cond_dur >= (clip_dur - 12.0):
+        if len(spans) < 2 or not (35.0 <= cond_dur <= CONDENSE_TARGET_MAX_S) or cond_dur >= (clip_dur - 12.0):
             return None
 
         stitched_tx = _build_stitched_text(rel_segments, spans)
@@ -258,7 +259,7 @@ Respond ONLY with JSON:
 ISSUE: {blind_check['reason']}
 PREVIOUS SPANS: {json.dumps(spans)}
 
-Restore ONLY the missing bridge sentence(s) from the original segments below so the story is 100% clear to a stranger while keeping total duration <= 88 seconds:
+Restore ONLY the missing bridge sentence(s) from the original segments below so the story is 100% clear to a stranger while keeping total duration <= 84 seconds:
 {numbered_tx}
 
 Respond ONLY with JSON:
@@ -270,7 +271,7 @@ Respond ONLY with JSON:
 
             spans = snap_spans_to_segments(plan3["keep_spans"], rel_segments, clip_dur)
             cond_dur = round(sum(e - s for s, e in spans), 2)
-            if len(spans) < 2 or not (35.0 <= cond_dur <= 90.0) or cond_dur >= (clip_dur - 10.0):
+            if len(spans) < 2 or not (35.0 <= cond_dur <= CONDENSE_TARGET_MAX_S) or cond_dur >= (clip_dur - 10.0):
                 return None
             stitched_tx = _build_stitched_text(rel_segments, spans)
             blind_check = await _run_blind_check(agent, stitched_tx, timeout_s=20.0)

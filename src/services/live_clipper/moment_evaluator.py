@@ -40,7 +40,13 @@ from .hook_boundary import HOOK_MAX_S, LEAD_PAD_S, TAIL_PAD_S, collect_clip_word
 from .jump_cut_editor import _map_clip_time, apply_jump_cuts_ffmpeg, compute_keep_intervals, remap_segments_for_keep_intervals
 from .multimodal_signals import analyze_audio_prosody, analyze_facecam_arousal, build_storyboard_grid
 from .profanity_filter import censor_profanity_text, extract_profanity_intervals
-from .story_condenser import condense_clip_spans, should_condense_clip, stitch_spans_with_fades
+from .story_condenser import (
+    CONTINUOUS_ONLY_EMOTIONS,
+    CONTINUOUS_ONLY_MODES,
+    condense_clip_spans,
+    should_condense_clip,
+    stitch_spans_with_fades,
+)
 from .streamer_repository import record_event
 from .subtitles_and_titles import (
     _whisper_async_lock,
@@ -50,6 +56,10 @@ from .subtitles_and_titles import (
 )
 
 logger = logging.getLogger(__name__)
+
+MAX_FINAL_CLIP_SECONDS = 90.0
+MAX_BODY_BEFORE_HOOK_SECONDS = 85.0
+MAX_RAW_STORY_FOR_CONDENSATION_SECONDS = 150.0
 
 _DEDUP_STOPWORDS = {
     "the", "a", "an", "and", "or", "but", "in", "on", "at", "to", "for", "of",
@@ -769,14 +779,13 @@ FRAME-BY-FRAME VISUAL & EMOTIONAL ACTIONS:
 UNIVERSAL MULTI-MODAL VIRALITY MATRIX (APPLIES COLLECTIVELY TO ALL STREAMERS & CONTENT):
 This collective intelligence is derived from 500+ top-performing clips across all genres (gaming, IRL, commentary, podcast, chess, comedy, drama). Apply ALL of these dimensions simultaneously regardless of who is on screen:
 
-1. DURATION & CONTEXTUAL STORY ARC (DYNAMIC CONTEXT-BASED, STRICT MIN 30s, UP TO 175s FOR STORYTELLING/RANTS):
+1. DURATION & CONTEXTUAL STORY ARC (STRICT MIN 30s, HARD MAX FINAL CLIP 90.0s):
    - You MUST keep every video ABOVE 30 seconds (strict minimum: 30.0s).
-   - Long-form reaction/storytelling clips (reaction breakdowns, rants, and debates):
-     * Allow clips to run naturally between 60s and 175s (up to 3 minutes) so the complete 4-act story arc unfolds: Setup (0-20s) -> Reaction (5s) -> Monologue/Rant (45-90s) -> Punchline & Payoff (10-15s).
-     * NEVER truncate before the punchline or resolution!
-   - For quick, high-energy clips (sudden blunders, jumpscares), 30 to 60 seconds is fine.
-   - Adjust duration dynamically between 30 and 175 seconds to capture the complete context.
-   - HARD LIMIT: Never exceed 175.0 seconds (YouTube Shorts 3-minute limit).
+   - HARD FINAL CLIP LIMIT: Every final exported clip MUST NEVER exceed 90.0 seconds (including any cold-open hook).
+   - Target 30s to 85s for most clips (Setup -> Reaction/Escalation -> Punchline & Payoff).
+   - For longer multi-part storytelling/rants (90s to 150s), you may select the complete arc up to 150.0s ONLY so the downstream multi-span story condenser can distill it cleanly into 50–84s without cutting off the payoff.
+   - For quick, high-energy clips (sudden blunders, jumpscares), 30 to 60 seconds is ideal.
+   - NEVER truncate before the punchline or resolution!
 
 2. MULTI-MODAL PHYSICAL & VISUAL ACTIONS (CV Optical Flow + Facial Tracking):
    - ACUTE SHOCK & OUTRAGE EMPHASIS: Frame-by-frame cascade data across 1,000 videos proves wide-eyed shock and sudden physical disbelief outperform mild laughter by 9.38x (and 23.3x in top viral tiers). Prioritize high-arousal facial distortion, mouth-open screams, standing up, knocking chairs, violent desk slams, and intense camera stares.
@@ -960,12 +969,19 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
             carry_over_start_s = raw_start_s if carry_over_start_s is None else min(carry_over_start_s, raw_start_s)
             continue
 
+        can_condense_raw = (
+            window_has_audio
+            and (content_profile.mode not in CONTINUOUS_ONLY_MODES)
+            and ((emotion_cat or "").strip().lower() not in CONTINUOUS_ONLY_EMOTIONS)
+        )
         start_s, end_s, duration = apply_context_preroll_and_postroll(
             start_s=raw_start_s,
             end_s=raw_end_s,
             segments=segments,
             min_duration=30.0,
-            max_duration=175.0,
+            max_duration=(
+                MAX_RAW_STORY_FOR_CONDENSATION_SECONDS if can_condense_raw else MAX_BODY_BEFORE_HOOK_SECONDS
+            ),
             target_sweet_spot=60.0,
         )
         # Skip if this candidate overlaps >15s with an already-accepted clip in this same window
@@ -1191,6 +1207,38 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
                         len(cond_res["keep_spans"]), cond_res["blind_check"].get("verdict"),
                     )
 
+        # Fallback hard-cap clamp: if condensation did not run or fell back, enforce <= 85s body so final clip <= 90s
+        if (not was_condensed) and duration > MAX_BODY_BEFORE_HOOK_SECONDS:
+            _, trimmed_end_s, trimmed_dur = apply_context_preroll_and_postroll(
+                start_s=start_s,
+                end_s=min(clip_end_s, start_s + MAX_BODY_BEFORE_HOOK_SECONDS),
+                segments=segments,
+                min_duration=30.0,
+                max_duration=MAX_BODY_BEFORE_HOOK_SECONDS,
+                target_sweet_spot=60.0,
+            )
+            clamped_dur = min(MAX_BODY_BEFORE_HOOK_SECONDS, max(30.0, trimmed_dur))
+            cap_source = analysis_dir / f"source_cap_{clip_id[:8]}.mp4"
+            cap_cmd = [
+                _ffmpeg_path(), "-y", "-ss", "0", "-to", f"{clamped_dur:.3f}",
+                "-i", str(temp_source),
+                "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
+            ]
+            if has_audio:
+                cap_cmd.extend(["-c:a", "aac", "-b:a", "192k"])
+            cap_cmd.extend(["-pix_fmt", "yuv420p", str(cap_source)])
+            await asyncio.to_thread(
+                subprocess.run, cap_cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+            )
+            cap_source.replace(temp_source)
+            duration = clamped_dur
+            clip_end_s = start_s + clamped_dur
+            end_s = clip_end_s
+            logger.info(
+                "Clamped uncondensed clip for %s from %.1fs to %.1fs (max 90.0s final limit)",
+                session.streamer_name, orig_duration_s, clamped_dur,
+            )
+
         # Pause-preserving auto jump-cuts (disabled for already-condensed clips & comedy/drama/action/silent/music)
         if (not was_condensed) and should_apply_jump_cuts(content_profile, has_audio, emotion_cat or None, preserve_pauses):
             try:
@@ -1362,17 +1410,23 @@ Respond ONLY with a JSON array of objects (score each moment honestly 0-100; do 
                     )
                     rel_s, rel_e = snapped
                 if rel_e - rel_s >= 1.2:
-                    stitched = await asyncio.to_thread(
-                        _apply_cold_open_hook_and_sfx,
-                        clip_dest,
-                        analysis_dir,
-                        rel_s,
-                        rel_e,
-                        co_l1,
-                        co_l2,
-                    )
-                    if stitched:
-                        logger.info("Applied cold-open hook (no title text) + SFX to %s (%.2fs)", clip_dest.name, rel_e - rel_s)
+                    if duration + (rel_e - rel_s) <= MAX_FINAL_CLIP_SECONDS:
+                        stitched = await asyncio.to_thread(
+                            _apply_cold_open_hook_and_sfx,
+                            clip_dest,
+                            analysis_dir,
+                            rel_s,
+                            rel_e,
+                            co_l1,
+                            co_l2,
+                        )
+                        if stitched:
+                            logger.info("Applied cold-open hook (no title text) + SFX to %s (%.2fs)", clip_dest.name, rel_e - rel_s)
+                    else:
+                        logger.info(
+                            "Skipping cold-open hook for %s: %.1fs + %.2fs would exceed %.1fs max clip length",
+                            clip_dest.name, duration, rel_e - rel_s, MAX_FINAL_CLIP_SECONDS,
+                        )
         except Exception as co_exc:
             logger.warning("Skipping cold-open hook for %s: %s", clip_dest.name, co_exc)
 
