@@ -24,6 +24,7 @@ browser_data/
 clips/
 uploads/
 logs/
+backups/
 *.log
 *.mp4
 *.wav
