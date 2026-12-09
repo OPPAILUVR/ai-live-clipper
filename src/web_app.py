@@ -385,7 +385,7 @@ async def get_system_status(
     est = ZoneInfo("America/New_York")
     now_est = datetime.now(est)
     slots = [
-        ("Slot 1 (Early Morning)", dtime(5, 30), dtime(7, 0)),
+        ("Slot 1 (Morning)", dtime(7, 30), dtime(9, 0)),
         ("Slot 2 (Midday Lunch)", dtime(13, 0), dtime(14, 30)),
         ("Slot 3 (Prime Night)", dtime(22, 0), dtime(23, 30)),
     ]

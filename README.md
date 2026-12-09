@@ -66,7 +66,7 @@ All uploads run on **US/Canada Eastern Time (`America/New_York`)**, targeting **
 
 | Slot | Time Window (EST) | Target Uploads | Intra-Slot Gap | Selection Rule |
 |---|---|---|---|---|
-| **Slot 1 (Early Morning)** | `05:30 – 07:00 EST` | 2 videos | 35 minutes | Highest `virality_score` + streamer interleave |
+| **Slot 1 (Morning)** | `07:30 – 09:00 EST` | 2 videos | 35 minutes | Highest `virality_score` + streamer interleave |
 | **Slot 2 (Midday / Lunch)** | `13:00 – 14:30 EST` | 1 video | — | Highest `virality_score` + streamer interleave |
 | **Slot 3 (Prime Night)** | `22:00 – 23:30 EST` | 1 video | — | Highest `virality_score` + streamer interleave |
 
